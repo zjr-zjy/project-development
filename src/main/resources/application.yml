@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: jw
+  profiles:
+    active: dev
+  flyway:
+    enabled: true
+    # 按模块分目录:shared V1xxx、student V2xxx、teacher V3xxx、course V4xxx、enrollment V5xxx、grade V6xxx
+    locations: classpath:db/migration/shared,classpath:db/migration/student,classpath:db/migration/teacher,classpath:db/migration/course,classpath:db/migration/enrollment,classpath:db/migration/grade
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+
+server:
+  port: 8081
+  servlet:
+    session:
+      # 30 分钟无操作自动失效(NFR-S-01)
+      timeout: 30m
