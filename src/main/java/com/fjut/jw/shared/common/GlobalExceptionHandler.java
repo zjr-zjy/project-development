@@ -1,0 +1,50 @@
+package com.fjut.jw.shared.common;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * 全局异常处理:业务异常按错误码返回,参数校验返回字段级错误,其余一律 9001 通用提示。
+ * 系统异常只记日志,不把堆栈/内部细节返回给前端。
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
+        ErrorCode error = e.getErrorCode();
+        // 带详情时(如锁定剩余时间)用详情覆盖默认文案
+        String message = e.getMessage() != null ? e.getMessage() : error.getMessage();
+        return ResponseEntity.status(error.getHttpStatus())
+                .body(ApiResponse.fail(error.getCode(), message));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Map<String, String>>> handleValidation(MethodArgumentNotValidException e) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (FieldError fe : e.getBindingResult().getFieldErrors()) {
+            fields.putIfAbsent(fe.getField(), fe.getDefaultMessage());
+        }
+        ErrorCode error = ErrorCode.PARAM_INVALID;
+        return ResponseEntity.status(error.getHttpStatus())
+                .body(new ApiResponse<>(error.getCode(), error.getMessage(), fields));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleOther(Exception e) {
+        log.error("系统异常", e);
+        ErrorCode error = ErrorCode.SYSTEM_ERROR;
+        return ResponseEntity.status(error.getHttpStatus())
+                .body(ApiResponse.fail(error));
+    }
+}
