@@ -17,3 +17,6 @@ server:
     session:
       # 30 分钟无操作自动失效(NFR-S-01)
       timeout: 30m
+      cookie:
+        http-only: true
+        same-site: lax
