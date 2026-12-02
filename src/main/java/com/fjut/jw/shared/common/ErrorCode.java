@@ -1,0 +1,47 @@
+package com.fjut.jw.shared.common;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * 全系统错误码(LA-01 规范):
+ * 1xxx 认证与账户,2xxx 学籍,3xxx 教师,4xxx 课程,5xxx 选课,6xxx 成绩,9xxx 通用。
+ * 业务失败返回 HTTP 200 且 code 非 0;1004 未认证 401,1005 越权 403,9001 系统异常 500。
+ */
+public enum ErrorCode {
+
+    // 1xxx 认证与账户
+    USERNAME_OR_PASSWORD_ERROR(1001, "用户名或密码错误", HttpStatus.OK),
+    ACCOUNT_DISABLED(1002, "账户已禁用,请联系管理员", HttpStatus.OK),
+    ACCOUNT_LOCKED(1003, "账户已锁定,请稍后再试", HttpStatus.OK),
+    UNAUTHORIZED(1004, "未登录或会话已过期", HttpStatus.UNAUTHORIZED),
+    FORBIDDEN(1005, "无权限访问", HttpStatus.FORBIDDEN),
+    OLD_PASSWORD_ERROR(1006, "原密码错误", HttpStatus.OK),
+    PASSWORD_INVALID(1007, "新密码不符合要求:8-20位,须包含字母和数字", HttpStatus.OK),
+    USERNAME_EXISTS(1008, "用户名已存在", HttpStatus.OK),
+
+    // 9xxx 通用
+    PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),
+    SYSTEM_ERROR(9001, "系统异常,请稍后再试", HttpStatus.INTERNAL_SERVER_ERROR);
+
+    private final int code;
+    private final String message;
+    private final HttpStatus httpStatus;
+
+    ErrorCode(int code, String message, HttpStatus httpStatus) {
+        this.code = code;
+        this.message = message;
+        this.httpStatus = httpStatus;
+    }
+
+    public int getCode() {
+        return code;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+
+    public HttpStatus getHttpStatus() {
+        return httpStatus;
+    }
+}
