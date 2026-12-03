@@ -3,10 +3,13 @@ package com.fjut.jw.shared.common;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
@@ -39,6 +42,15 @@ public class GlobalExceptionHandler {
         ErrorCode error = ErrorCode.PARAM_INVALID;
         return ResponseEntity.status(error.getHttpStatus())
                 .body(new ApiResponse<>(error.getCode(), error.getMessage(), fields));
+    }
+
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class,
+            HttpMessageNotReadableException.class,
+            MissingServletRequestParameterException.class})
+    public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception e) {
+        ErrorCode error = ErrorCode.PARAM_INVALID;
+        return ResponseEntity.status(error.getHttpStatus())
+                .body(ApiResponse.fail(error.getCode(), "请求参数格式不正确"));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
