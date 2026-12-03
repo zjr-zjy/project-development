@@ -6,10 +6,12 @@ import com.fjut.jw.shared.internal.application.MenuService;
 import com.fjut.jw.shared.internal.security.CurrentUserServiceImpl;
 import com.fjut.jw.shared.internal.web.dto.AuthUserDto;
 import com.fjut.jw.shared.internal.web.dto.ChangePasswordRequest;
+import com.fjut.jw.shared.internal.web.dto.CsrfTokenDto;
 import com.fjut.jw.shared.internal.web.dto.LoginRequest;
 import com.fjut.jw.shared.security.CurrentUserDto;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -33,6 +35,16 @@ public class AuthController {
         this.authService = authService;
         this.menuService = menuService;
         this.currentUserService = currentUserService;
+    }
+
+    /**
+     * 公开接口:返回 CSRF Token 并触发 XSRF-TOKEN Cookie 下发。
+     * 前端登录页加载时调用一次,后续写请求由 axios 自动携带 X-XSRF-TOKEN。
+     */
+    @GetMapping("/csrf")
+    public ApiResponse<CsrfTokenDto> csrf(HttpServletRequest request) {
+        CsrfToken token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
+        return ApiResponse.ok(new CsrfTokenDto(token.getToken(), token.getHeaderName()));
     }
 
     @PostMapping("/login")
