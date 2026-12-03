@@ -1,7 +1,5 @@
 package com.fjut.jw.shared.internal.application;
 
-import com.fjut.jw.shared.audit.AuditApi;
-import com.fjut.jw.shared.audit.AuditCommand;
 import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.common.PageResult;
@@ -32,16 +30,13 @@ public class AccountService {
 
     private final UserAccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
-    private final AuditApi auditApi;
     private final CurrentUserService currentUserService;
 
     public AccountService(UserAccountRepository accountRepository,
                           PasswordEncoder passwordEncoder,
-                          AuditApi auditApi,
                           CurrentUserService currentUserService) {
         this.accountRepository = accountRepository;
         this.passwordEncoder = passwordEncoder;
-        this.auditApi = auditApi;
         this.currentUserService = currentUserService;
     }
 
@@ -94,8 +89,6 @@ public class AccountService {
                 ? request.username() : request.displayName());
         account.setStatus(1);
         UserAccount saved = accountRepository.save(account);
-
-        audit("ACCOUNT_CREATE", saved.getId(), "SUCCESS", "创建管理员账户: " + saved.getUsername());
         return saved.getId();
     }
 
@@ -107,8 +100,6 @@ public class AccountService {
         }
         account.setStatus(status);
         accountRepository.save(account);
-        String action = status == 1 ? "ACCOUNT_ENABLE" : "ACCOUNT_DISABLE";
-        audit(action, accountId, "SUCCESS", reason == null || reason.isBlank() ? null : reason);
     }
 
     @Transactional
@@ -121,7 +112,6 @@ public class AccountService {
         account.setFailedCount(0);
         account.setLockedUntil(null);
         accountRepository.save(account);
-        audit("PASSWORD_RESET", accountId, "SUCCESS", "重置账户密码: " + account.getUsername());
     }
 
     private UserAccount findAccount(Long accountId) {
@@ -139,15 +129,5 @@ public class AccountService {
 
     private Role parseRoleOrNull(String role) {
         return role == null || role.isBlank() ? null : parseRole(role);
-    }
-
-    private void audit(String action, Long objectId, String result, String detail) {
-        Long operatorId = null;
-        try {
-            operatorId = currentUserService.currentUser().userId();
-        } catch (Exception ignored) {
-            // 理论上不会发生:接口已要求管理员登录
-        }
-        auditApi.record(new AuditCommand(operatorId, action, "USER_ACCOUNT", objectId, result, detail, null));
     }
 }
