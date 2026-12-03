@@ -1,0 +1,116 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useUserStore } from '../stores/user'
+import LoginView from '../views/login/LoginView.vue'
+import MainLayout from '../layouts/MainLayout.vue'
+import AccountManageView from '../views/admin/AccountManageView.vue'
+import PlaceholderView from '../views/PlaceholderView.vue'
+
+const routes = [
+  {
+    path: '/login',
+    name: 'login',
+    component: LoginView,
+    meta: { public: true },
+  },
+  {
+    path: '/',
+    component: MainLayout,
+    children: [
+      {
+        path: 'admin/users',
+        name: 'admin-users',
+        component: AccountManageView,
+        meta: { title: '账户管理', roles: ['ADMIN'] },
+      },
+      {
+        path: 'admin/students',
+        name: 'admin-students',
+        component: PlaceholderView,
+        meta: { title: '学籍管理', roles: ['ADMIN'], owner: 'B' },
+      },
+      {
+        path: 'admin/teachers',
+        name: 'admin-teachers',
+        component: PlaceholderView,
+        meta: { title: '教师管理', roles: ['ADMIN'], owner: 'B' },
+      },
+      {
+        path: 'admin/courses',
+        name: 'admin-courses',
+        component: PlaceholderView,
+        meta: { title: '课程管理', roles: ['ADMIN'], owner: 'C' },
+      },
+      {
+        path: 'admin/enrollments',
+        name: 'admin-enrollments',
+        component: PlaceholderView,
+        meta: { title: '选课管理', roles: ['ADMIN'], owner: 'D' },
+      },
+      {
+        path: 'admin/grades',
+        name: 'admin-grades',
+        component: PlaceholderView,
+        meta: { title: '成绩管理', roles: ['ADMIN'], owner: 'E' },
+      },
+      {
+        path: 'my-courses',
+        name: 'my-courses',
+        component: PlaceholderView,
+        meta: { title: '我的课程', roles: ['STUDENT', 'TEACHER'], owner: 'D' },
+      },
+      {
+        path: 'my-grades',
+        name: 'my-grades',
+        component: PlaceholderView,
+        meta: { title: '我的成绩', roles: ['STUDENT'], owner: 'E' },
+      },
+      {
+        path: 'grade-input',
+        name: 'grade-input',
+        component: PlaceholderView,
+        meta: { title: '成绩录入', roles: ['TEACHER'], owner: 'E' },
+      },
+    ],
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/',
+  },
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+})
+
+router.beforeEach(async (to) => {
+  const store = useUserStore()
+
+  if (to.meta.public) {
+    if (store.isLoggedIn && to.path === '/login') {
+      return store.homePath
+    }
+    return true
+  }
+
+  if (!store.isLoggedIn) {
+    try {
+      await store.fetchMe()
+    } catch {
+      return { path: '/login', query: { redirect: to.fullPath } }
+    }
+  }
+
+  if (to.path === '/') {
+    return store.homePath
+  }
+
+  const roles = to.meta.roles
+  if (roles && !roles.includes(store.user.role)) {
+    return store.homePath
+  }
+
+  return true
+})
+
+export default router
