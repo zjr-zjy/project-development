@@ -1,0 +1,155 @@
+package com.fjut.jw;
+
+import com.fjut.jw.shared.internal.model.UserAccount;
+import com.fjut.jw.shared.internal.repository.UserAccountRepository;
+import com.fjut.jw.shared.security.Role;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * A-05 角色访问矩阵:
+ * - 未认证访问受保护接口 -> 401
+ * - 学生/教师访问 /api/admin/** -> 403
+ * - 管理员通过 URL 权限校验(A-06 实现账户接口前,该路径暂无处理器 -> 404,证明已放行)
+ * - 三角色 /api/auth/me 与菜单按角色返回
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+class RoleAccessMatrixTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private UserAccountRepository accountRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private final List<String> createdUsernames = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        createdUsernames.clear();
+    }
+
+    @AfterEach
+    void cleanup() {
+        createdUsernames.forEach(username ->
+                accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
+    }
+
+    private void createAccount(String username, Role role) {
+        UserAccount account = new UserAccount();
+        account.setUsername(username);
+        account.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        account.setRole(role);
+        account.setStatus(1);
+        accountRepository.save(account);
+        createdUsernames.add(username);
+    }
+
+    private MockHttpSession login(String username) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"Passw0rd\"}")
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        return (MockHttpSession) result.getRequest().getSession(false);
+    }
+
+    @Test
+    void anonymous_adminPath_returns401() throws Exception {
+        mockMvc.perform(get("/api/admin/users"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(1004));
+    }
+
+    @Test
+    void student_adminPath_returns403() throws Exception {
+        createAccount("stu_a05_1", Role.STUDENT);
+        MockHttpSession session = login("stu_a05_1");
+        mockMvc.perform(get("/api/admin/users").session(session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1005));
+    }
+
+    @Test
+    void teacher_adminPath_returns403() throws Exception {
+        createAccount("tea_a05_1", Role.TEACHER);
+        MockHttpSession session = login("tea_a05_1");
+        mockMvc.perform(get("/api/admin/users").session(session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1005));
+    }
+
+    @Test
+    void admin_adminPath_passesSecurity_noHandlerYet() throws Exception {
+        createAccount("adm_a05_1", Role.ADMIN);
+        MockHttpSession session = login("adm_a05_1");
+        // 账户接口属于 A-06,当前尚无处理器;能走到 404 说明 URL 权限已放行管理员
+        mockMvc.perform(get("/api/admin/users").session(session))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void menus_matchRole() throws Exception {
+        createAccount("stu_a05_2", Role.STUDENT);
+        createAccount("tea_a05_2", Role.TEACHER);
+        createAccount("adm_a05_2", Role.ADMIN);
+
+        mockMvc.perform(get("/api/auth/me").session(login("stu_a05_2")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role").value("STUDENT"))
+                .andExpect(jsonPath("$.data.menus.length()").value(2))
+                .andExpect(jsonPath("$.data.menus[0]").value("my-courses"))
+                .andExpect(jsonPath("$.data.menus[1]").value("my-grades"));
+
+        mockMvc.perform(get("/api/auth/me").session(login("tea_a05_2")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role").value("TEACHER"))
+                .andExpect(jsonPath("$.data.menus.length()").value(2))
+                .andExpect(jsonPath("$.data.menus[0]").value("my-courses"))
+                .andExpect(jsonPath("$.data.menus[1]").value("grade-input"));
+
+        mockMvc.perform(get("/api/auth/me").session(login("adm_a05_2")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role").value("ADMIN"))
+                .andExpect(jsonPath("$.data.menus.length()").value(6))
+                .andExpect(jsonPath("$.data.menus[0]").value("admin-users"))
+                .andExpect(jsonPath("$.data.menus[5]").value("admin-grades"));
+    }
+
+    @Test
+    void allRoles_canAccessAuthenticatedEndpoint() throws Exception {
+        createAccount("stu_a05_3", Role.STUDENT);
+        createAccount("tea_a05_3", Role.TEACHER);
+        createAccount("adm_a05_3", Role.ADMIN);
+
+        for (String username : List.of("stu_a05_3", "tea_a05_3", "adm_a05_3")) {
+            mockMvc.perform(get("/api/auth/me").session(login(username)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0));
+        }
+    }
+}
