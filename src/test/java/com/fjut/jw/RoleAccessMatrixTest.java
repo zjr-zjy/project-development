@@ -104,12 +104,14 @@ class RoleAccessMatrixTest {
     }
 
     @Test
-    void admin_adminPath_passesSecurity_noHandlerYet() throws Exception {
+    void admin_adminPath_returns200() throws Exception {
         createAccount("adm_a05_1", Role.ADMIN);
         MockHttpSession session = login("adm_a05_1");
-        // 账户接口属于 A-06,当前尚无处理器;能走到 404 说明 URL 权限已放行管理员
+        // A-06 已实现账户接口:管理员通过 URL 权限后应正常访问
         mockMvc.perform(get("/api/admin/users").session(session))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.items").isArray());
     }
 
     @Test
