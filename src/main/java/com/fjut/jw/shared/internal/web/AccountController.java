@@ -1,5 +1,6 @@
 package com.fjut.jw.shared.internal.web;
 
+import com.fjut.jw.shared.audit.Audited;
 import com.fjut.jw.shared.common.ApiResponse;
 import com.fjut.jw.shared.common.PageResult;
 import com.fjut.jw.shared.internal.application.AccountService;
@@ -45,11 +46,13 @@ public class AccountController {
     }
 
     @PostMapping
+    @Audited(action = "ACCOUNT_CREATE", objectType = "USER_ACCOUNT")
     public ApiResponse<IdResponse> create(@Valid @RequestBody CreateAccountRequest request) {
         return ApiResponse.ok(new IdResponse(accountService.createAdmin(request)));
     }
 
     @PatchMapping("/{id}/status")
+    @Audited(action = "ACCOUNT_STATUS_CHANGE", objectType = "USER_ACCOUNT", objectId = "#id")
     public ApiResponse<Void> updateStatus(@PathVariable Long id,
                                           @Valid @RequestBody UpdateStatusRequest request) {
         accountService.updateStatus(id, request.status(), request.reason());
@@ -57,6 +60,7 @@ public class AccountController {
     }
 
     @PostMapping("/{id}/reset-password")
+    @Audited(action = "PASSWORD_RESET", objectType = "USER_ACCOUNT", objectId = "#id")
     public ApiResponse<Void> resetPassword(@PathVariable Long id,
                                            @Valid @RequestBody ResetPasswordRequest request) {
         accountService.resetPassword(id, request.newPassword());
