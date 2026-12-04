@@ -1,0 +1,37 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "items": [
+      {
+        "id": "1024",
+        "courseNo": "CS101",
+        "name": "计算机网络",
+        "credits": 3.5,
+        "semester": "2026-2027-1",
+        "capacity": 60,
+        "selectedCount": 33,
+        "remaining": 27,
+        "teacherId": "5",
+        "teacherName": "王老师",
+        "status": "开放选课"
+      },
+      {
+        "id": "1028",
+        "courseNo": "CS401",
+        "name": "网络协议分析",
+        "credits": 2.0,
+        "semester": "2026-2027-2",
+        "capacity": 35,
+        "selectedCount": 35,
+        "remaining": 0,
+        "teacherId": "5",
+        "teacherName": "王老师",
+        "status": "已结课"
+      }
+    ],
+    "total": 2,
+    "page": 1,
+    "size": 10
+  }
+}
