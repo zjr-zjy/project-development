@@ -19,6 +19,10 @@ public enum ErrorCode {
     PASSWORD_INVALID(1007, "新密码不符合要求:8-20位,须包含字母和数字", HttpStatus.OK),
     USERNAME_EXISTS(1008, "用户名已存在", HttpStatus.OK),
 
+    // 2xxx 学籍(B 维护)
+    STUDENT_NO_EXISTS(2001, "学号已存在", HttpStatus.OK),
+    STUDENT_NO_IMMUTABLE(2002, "学号不可修改", HttpStatus.OK),
+
     // 9xxx 通用
     PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),
     SYSTEM_ERROR(9001, "系统异常,请稍后再试", HttpStatus.INTERNAL_SERVER_ERROR);
