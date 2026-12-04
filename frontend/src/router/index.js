@@ -3,6 +3,9 @@ import { useUserStore } from '../stores/user'
 import LoginView from '../views/login/LoginView.vue'
 import MainLayout from '../layouts/MainLayout.vue'
 import AccountManageView from '../views/admin/AccountManageView.vue'
+import StudentList from '../views/student/StudentList.vue'
+import TeacherList from '../views/teacher/TeacherList.vue'
+import ProfileView from '../views/profile/ProfileView.vue'
 import PlaceholderView from '../views/PlaceholderView.vue'
 
 const routes = [
@@ -25,14 +28,14 @@ const routes = [
       {
         path: 'admin/students',
         name: 'admin-students',
-        component: PlaceholderView,
-        meta: { title: '学籍管理', roles: ['ADMIN'], owner: 'B' },
+        component: StudentList,
+        meta: { title: '学籍管理', roles: ['ADMIN'] },
       },
       {
         path: 'admin/teachers',
         name: 'admin-teachers',
-        component: PlaceholderView,
-        meta: { title: '教师管理', roles: ['ADMIN'], owner: 'B' },
+        component: TeacherList,
+        meta: { title: '教师管理', roles: ['ADMIN'] },
       },
       {
         path: 'admin/courses',
@@ -51,6 +54,12 @@ const routes = [
         name: 'admin-grades',
         component: PlaceholderView,
         meta: { title: '成绩管理', roles: ['ADMIN'], owner: 'E' },
+      },
+      {
+        path: 'profile',
+        name: 'profile',
+        component: ProfileView,
+        meta: { title: '个人档案', roles: ['STUDENT', 'TEACHER'] },
       },
       {
         path: 'my-courses',

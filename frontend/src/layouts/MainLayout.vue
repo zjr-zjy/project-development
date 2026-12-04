@@ -13,6 +13,7 @@ const MENU_MAP = {
   'admin-courses': { path: '/admin/courses', label: '课程管理' },
   'admin-enrollments': { path: '/admin/enrollments', label: '选课管理' },
   'admin-grades': { path: '/admin/grades', label: '成绩管理' },
+  'profile': { path: '/profile', label: '个人档案' },
   'my-courses': { path: '/my-courses', label: '我的课程' },
   'my-grades': { path: '/my-grades', label: '我的成绩' },
   'grade-input': { path: '/grade-input', label: '成绩录入' },
@@ -36,11 +37,17 @@ const route = useRoute()
 const collapsed = ref(false)
 const passwordOpen = ref(false)
 
-const menuItems = computed(() =>
-  (store.menus || [])
+const menuItems = computed(() => {
+  const items = (store.menus || [])
     .map((key) => MENU_MAP[key])
-    .filter(Boolean),
-)
+    .filter(Boolean)
+  // 个人档案入口(B-07):学生/教师角色本地追加,不依赖后端菜单契约变更
+  const isStudentOrTeacher = ['STUDENT', 'TEACHER'].includes(store.user?.role)
+  if (isStudentOrTeacher && !items.some((item) => item.path === '/profile')) {
+    items.push({ path: '/profile', label: '个人档案' })
+  }
+  return items
+})
 
 const selectedKeys = computed(() => [route.path])
 const roleLabel = computed(() => ROLE_LABEL[store.user?.role] || '')
