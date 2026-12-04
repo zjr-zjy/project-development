@@ -22,6 +22,7 @@ public enum ErrorCode {
     // 2xxx 学籍(B 维护)
     STUDENT_NO_EXISTS(2001, "学号已存在", HttpStatus.OK),
     STUDENT_NO_IMMUTABLE(2002, "学号不可修改", HttpStatus.OK),
+    STUDENT_STATUS_INVALID(2003, "学籍状态不允许该操作", HttpStatus.OK),
 
     // 3xxx 教师(B 维护)
     TEACHER_NO_EXISTS(3001, "工号已存在", HttpStatus.OK),

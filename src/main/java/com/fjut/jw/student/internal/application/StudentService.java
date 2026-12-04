@@ -69,6 +69,38 @@ public class StudentService {
     }
 
     /**
+     * 学籍状态变更(FR-STU-03,B-03):按状态机流转;
+     * 退学/毕业为终态并在同一事务内禁用关联账户;休学不禁用账户,由选课模块按"仅在读可选课"拒绝。
+     */
+    @Transactional
+    public void changeStatus(Long id, String targetStatus, String reason) {
+        Student student = repository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "学生不存在"));
+        if (!canTransit(student.getStatus(), targetStatus)) {
+            throw new BusinessException(ErrorCode.STUDENT_STATUS_INVALID,
+                    "当前状态[" + student.getStatus() + "]不允许变更为[" + targetStatus + "]");
+        }
+        student.setStatus(targetStatus);
+        repository.save(student);
+        if ("退学".equals(targetStatus) || "毕业".equals(targetStatus)) {
+            // 同一事务禁用账户;记录不存在时静默返回
+            accountApi.disableByRef(Role.STUDENT, id);
+        }
+    }
+
+    /**
+     * 学籍状态机:在读→休学/退学/毕业;休学→在读/退学;退学、毕业为终态。
+     * 如与学校教务规定不一致,以学校规定为准并同步修改校验与测试。
+     */
+    private boolean canTransit(String from, String to) {
+        return switch (from) {
+            case "在读" -> "休学".equals(to) || "退学".equals(to) || "毕业".equals(to);
+            case "休学" -> "在读".equals(to) || "退学".equals(to);
+            default -> false;
+        };
+    }
+
+    /**
      * 组合分页查询(FR-STU-02):学号精确、姓名模糊、班级/专业/状态精确。
      */
     @Transactional(readOnly = true)

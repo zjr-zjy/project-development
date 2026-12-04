@@ -7,10 +7,12 @@ import com.fjut.jw.student.internal.application.StudentService;
 import com.fjut.jw.student.internal.web.dto.CreatedIdDto;
 import com.fjut.jw.student.internal.web.dto.StudentCreateRequest;
 import com.fjut.jw.student.internal.web.dto.StudentListDto;
+import com.fjut.jw.student.internal.web.dto.StudentStatusChangeRequest;
 import com.fjut.jw.student.internal.web.dto.StudentUpdateRequest;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -57,6 +59,14 @@ public class StudentController {
     public ApiResponse<Void> update(@PathVariable Long id,
                                     @Valid @RequestBody StudentUpdateRequest request) {
         studentService.update(id, request);
+        return ApiResponse.ok();
+    }
+
+    @PatchMapping("/{id}/status")
+    @Audited(action = "STUDENT_STATUS_CHANGE", objectType = "STUDENT", objectId = "#id")
+    public ApiResponse<Void> changeStatus(@PathVariable Long id,
+                                          @Valid @RequestBody StudentStatusChangeRequest request) {
+        studentService.changeStatus(id, request.status(), request.reason());
         return ApiResponse.ok();
     }
 }
