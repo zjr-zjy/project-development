@@ -2,14 +2,20 @@ package com.fjut.jw.student.internal.web;
 
 import com.fjut.jw.shared.audit.Audited;
 import com.fjut.jw.shared.common.ApiResponse;
+import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.common.PageResult;
+import com.fjut.jw.student.internal.application.StudentImportService;
 import com.fjut.jw.student.internal.application.StudentService;
 import com.fjut.jw.student.internal.web.dto.CreatedIdDto;
+import com.fjut.jw.student.internal.web.dto.ImportResultDto;
 import com.fjut.jw.student.internal.web.dto.StudentCreateRequest;
 import com.fjut.jw.student.internal.web.dto.StudentListDto;
 import com.fjut.jw.student.internal.web.dto.StudentStatusChangeRequest;
 import com.fjut.jw.student.internal.web.dto.StudentUpdateRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -20,9 +26,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 学生档案管理接口(FR-STU-01/02,角色 B,仅管理员)。
+ * 学生档案管理接口(FR-STU-01/02/04,角色 B,仅管理员)。
  * 权限双重校验:类级 @PreAuthorize + shared URL 规则;/api/students/me 个人档案为 B-08。
  */
 @RestController
@@ -31,9 +38,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudentController {
 
     private final StudentService studentService;
+    private final StudentImportService studentImportService;
 
-    public StudentController(StudentService studentService) {
+    public StudentController(StudentService studentService, StudentImportService studentImportService) {
         this.studentService = studentService;
+        this.studentImportService = studentImportService;
     }
 
     @GetMapping
@@ -68,5 +77,34 @@ public class StudentController {
                                           @Valid @RequestBody StudentStatusChangeRequest request) {
         studentService.changeStatus(id, request.status(), request.reason());
         return ApiResponse.ok();
+    }
+
+    /**
+     * 批量导入(FR-STU-04,B-04):CSV/XLSX,先全量校验后单事务写入;
+     * 校验失败按契约返回 code=2006,data 携带行级错误清单。
+     */
+    @PostMapping("/import")
+    @Audited(action = "STUDENT_IMPORT", objectType = "STUDENT")
+    public ApiResponse<ImportResultDto> importStudents(@RequestParam("file") MultipartFile file) {
+        ImportResultDto result = studentImportService.importStudents(file);
+        if (!result.errors().isEmpty()) {
+            return new ApiResponse<>(ErrorCode.IMPORT_DATA_INVALID.getCode(),
+                    ErrorCode.IMPORT_DATA_INVALID.getMessage(), result);
+        }
+        return ApiResponse.ok(result);
+    }
+
+    /**
+     * 下载导入模板(B-04):xlsx 文件流,非 JSON 返回。
+     */
+    @GetMapping("/import-template")
+    public ResponseEntity<byte[]> importTemplate() {
+        byte[] content = studentImportService.buildTemplate();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=student-import-template.xlsx")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(content);
     }
 }

@@ -23,6 +23,9 @@ public enum ErrorCode {
     STUDENT_NO_EXISTS(2001, "学号已存在", HttpStatus.OK),
     STUDENT_NO_IMMUTABLE(2002, "学号不可修改", HttpStatus.OK),
     STUDENT_STATUS_INVALID(2003, "学籍状态不允许该操作", HttpStatus.OK),
+    STUDENT_HAS_RECORDS(2004, "存在选课或成绩记录,不能删除", HttpStatus.OK),
+    IMPORT_FILE_INVALID(2005, "导入文件格式或模板错误", HttpStatus.OK),
+    IMPORT_DATA_INVALID(2006, "导入数据校验失败,未写入任何记录", HttpStatus.OK),
 
     // 3xxx 教师(B 维护)
     TEACHER_NO_EXISTS(3001, "工号已存在", HttpStatus.OK),
