@@ -34,9 +34,11 @@ public enum ErrorCode {
 
     // 4xxx 课程(C 维护)
     COURSE_NO_SEMESTER_EXISTS(4001, "课程编号与学期已存在", HttpStatus.OK),
+    CAPACITY_BELOW_SELECTED(4002, "容量不得低于已选人数", HttpStatus.OK),
     COURSE_STATUS_INVALID(4003, "课程状态不允许该操作", HttpStatus.OK),
     TEACHER_UNAVAILABLE(4004, "任课教师不可用", HttpStatus.OK),
     CREDITS_OR_HOURS_INVALID(4005, "学分或学时不合法", HttpStatus.OK),
+    RECOUNT_FAILED(4007, "选课人数重算失败", HttpStatus.OK),
 
     // 5xxx 选课(D 维护)
     ENROLL_STUDENT_STATUS_DENIED(5001, "学籍状态非在读,无选课资格", HttpStatus.OK),

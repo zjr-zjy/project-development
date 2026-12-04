@@ -5,6 +5,7 @@ import com.fjut.jw.course.internal.web.dto.CourseCreateRequest;
 import com.fjut.jw.course.internal.web.dto.CourseDetailDto;
 import com.fjut.jw.course.internal.web.dto.CourseListDto;
 import com.fjut.jw.course.internal.web.dto.CourseOptionDto;
+import com.fjut.jw.course.internal.web.dto.CourseRecountDto;
 import com.fjut.jw.course.internal.web.dto.CourseStatusChangeRequest;
 import com.fjut.jw.course.internal.web.dto.CourseUpdateRequest;
 import com.fjut.jw.course.internal.web.dto.CreatedIdDto;
@@ -113,6 +114,16 @@ public class CourseController {
                                           @Valid @RequestBody CourseStatusChangeRequest request) {
         courseService.changeStatus(id, request);
         return ApiResponse.ok();
+    }
+
+    /**
+     * 重算人数(FR-CRS-03,C-04):从选课模块重新统计有效选课人数并写回,仅管理员,留审计。
+     */
+    @PostMapping("/{id}/recount")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "COURSE_RECOUNT", objectType = "COURSE", objectId = "#id")
+    public ApiResponse<CourseRecountDto> recount(@PathVariable Long id) {
+        return ApiResponse.ok(courseService.recount(id));
     }
 
     /**

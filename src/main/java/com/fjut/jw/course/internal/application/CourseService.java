@@ -11,11 +11,13 @@ import com.fjut.jw.course.internal.web.dto.CourseCreateRequest;
 import com.fjut.jw.course.internal.web.dto.CourseDetailDto;
 import com.fjut.jw.course.internal.web.dto.CourseListDto;
 import com.fjut.jw.course.internal.web.dto.CourseOptionDto;
+import com.fjut.jw.course.internal.web.dto.CourseRecountDto;
 import com.fjut.jw.course.internal.web.dto.CourseStatusChangeRequest;
 import com.fjut.jw.course.internal.web.dto.CourseUpdateRequest;
 import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.common.PageResult;
+import com.fjut.jw.shared.ports.EnrollmentStatsPort;
 import com.fjut.jw.teacher.TeacherApi;
 import com.fjut.jw.teacher.TeacherBasicDto;
 import com.fjut.jw.teacher.TeacherOptionDto;
@@ -47,10 +49,13 @@ public class CourseService {
 
     private final CourseRepository repository;
     private final TeacherApi teacherApi;
+    private final EnrollmentStatsPort enrollmentStatsPort;
 
-    public CourseService(CourseRepository repository, TeacherApi teacherApi) {
+    public CourseService(CourseRepository repository, TeacherApi teacherApi,
+                         EnrollmentStatsPort enrollmentStatsPort) {
         this.repository = repository;
         this.teacherApi = teacherApi;
+        this.enrollmentStatsPort = enrollmentStatsPort;
     }
 
     /**
@@ -74,7 +79,8 @@ public class CourseService {
 
     /**
      * 编辑课程(FR-CRS-01):课程编号与学期不可修改,请求中即使携带也忽略;
-     * 容量不得低于已选人数的下限校验由 C-04 提供(4002),此处仅校验容量为正整数。
+     * 容量不得低于已选人数(C-04),低于时返回 4002 并展示当前已选人数;
+     * 容量调整留审计,余量由 capacity - selected_count 实时计算。
      */
     @Transactional
     public void update(Long id, CourseUpdateRequest request) {
@@ -82,9 +88,38 @@ public class CourseService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "课程不存在"));
         validateCreditsAndHours(request.credits(), request.hours());
         requireActiveTeacher(request.teacherId());
+        if (request.capacity() < course.getSelectedCount()) {
+            throw new BusinessException(ErrorCode.CAPACITY_BELOW_SELECTED,
+                    "容量不得低于已选人数,当前已选 " + course.getSelectedCount() + " 人");
+        }
         applyFields(course, request.name(), request.credits(), request.hours(),
                 request.category(), request.capacity(), request.teacherId(), request.description());
         repository.save(course);
+    }
+
+    /**
+     * 重算人数(FR-CRS-03,C-04):selected_count 疑似异常时,管理员从选课模块
+     * (EnrollmentStatsPort)重新统计"已选"状态有效人数并写回,留审计;
+     * 统计人数超过容量(数据异常)或端口调用失败时返回 4007,不写回。
+     */
+    @Transactional
+    public CourseRecountDto recount(Long id) {
+        Course course = repository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "课程不存在"));
+        long active;
+        try {
+            active = enrollmentStatsPort.countActiveByCourse(id);
+        } catch (Exception ex) {
+            throw new BusinessException(ErrorCode.RECOUNT_FAILED, "选课人数重算失败,请稍后重试");
+        }
+        if (active > course.getCapacity()) {
+            throw new BusinessException(ErrorCode.RECOUNT_FAILED,
+                    "统计有效选课人数 " + active + " 超过容量 " + course.getCapacity() + ",请检查选课数据");
+        }
+        course.setSelectedCount((int) active);
+        repository.save(course);
+        return new CourseRecountDto(String.valueOf(course.getId()), course.getSelectedCount(),
+                remainingOf(course));
     }
 
     /**
