@@ -4,6 +4,7 @@ import com.fjut.jw.course.internal.application.CourseService;
 import com.fjut.jw.course.internal.web.dto.CourseCreateRequest;
 import com.fjut.jw.course.internal.web.dto.CourseDetailDto;
 import com.fjut.jw.course.internal.web.dto.CourseListDto;
+import com.fjut.jw.course.internal.web.dto.CourseStatusChangeRequest;
 import com.fjut.jw.course.internal.web.dto.CourseUpdateRequest;
 import com.fjut.jw.course.internal.web.dto.CreatedIdDto;
 import com.fjut.jw.shared.audit.Audited;
@@ -12,6 +13,7 @@ import com.fjut.jw.shared.common.PageResult;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -68,6 +70,18 @@ public class CourseController {
     @Audited(action = "COURSE_CREATE", objectType = "COURSE")
     public ApiResponse<CreatedIdDto> create(@Valid @RequestBody CourseCreateRequest request) {
         return ApiResponse.ok(new CreatedIdDto(String.valueOf(courseService.create(request))));
+    }
+
+    /**
+     * 课程状态变更(FR-CRS-03/04,C-03):开放选课、截止、结课、停用、重新启用,仅管理员。
+     */
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "COURSE_STATUS_CHANGE", objectType = "COURSE", objectId = "#id")
+    public ApiResponse<Void> changeStatus(@PathVariable Long id,
+                                          @Valid @RequestBody CourseStatusChangeRequest request) {
+        courseService.changeStatus(id, request);
+        return ApiResponse.ok();
     }
 
     /**
