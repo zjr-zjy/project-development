@@ -3,12 +3,37 @@ package com.fjut.jw.course.internal.repository;
 import com.fjut.jw.course.internal.model.Course;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * 课程数据访问。分页组合查询通过 Specification 实现;
- * "课程编号 + 学期"唯一性判断供新增前校验,数据库 uk_course_no_semester 为最终兜底。
+ * "课程编号 + 学期"唯一性判断供新增前校验,数据库 uk_course_no_semester 为最终兜底;
+ * reserveSeat/releaseSeat 为单条条件更新,由数据库行锁保证并发不超卖(C-05),
+ * selected_count 只允许经这两个方法修改,禁止先查余量再写入。
  */
 public interface CourseRepository extends JpaRepository<Course, Long>, JpaSpecificationExecutor<Course> {
 
     boolean existsByCourseNoAndSemester(String courseNo, String semester);
+
+    /**
+     * 原子占用 1 个名额:课程必须为开放选课且有余量。
+     *
+     * @return 影响行数,1 表示占用成功,0 表示已满或课程不在开放状态
+     */
+    @Modifying
+    @Query("UPDATE Course c SET c.selectedCount = c.selectedCount + 1"
+            + " WHERE c.id = :id AND c.status = '开放选课' AND c.selectedCount < c.capacity")
+    int reserveSeat(@Param("id") Long id);
+
+    /**
+     * 释放 1 个名额,selected_count 不低于 0。
+     *
+     * @return 影响行数,1 表示释放成功,0 表示无可释放名额
+     */
+    @Modifying
+    @Query("UPDATE Course c SET c.selectedCount = c.selectedCount - 1"
+            + " WHERE c.id = :id AND c.selectedCount > 0")
+    int releaseSeat(@Param("id") Long id);
 }

@@ -1,16 +1,24 @@
 package com.fjut.jw.course.internal.application;
 
+import com.fjut.jw.course.internal.domain.CourseStatus;
 import com.fjut.jw.course.internal.model.Course;
 import com.fjut.jw.course.internal.repository.CourseRepository;
+import com.fjut.jw.course.CourseBasicDto;
+import com.fjut.jw.course.CourseEnrollmentDto;
+import com.fjut.jw.course.OpenCourseDto;
+import com.fjut.jw.course.OpenCourseQuery;
 import com.fjut.jw.course.internal.web.dto.CourseCreateRequest;
 import com.fjut.jw.course.internal.web.dto.CourseDetailDto;
 import com.fjut.jw.course.internal.web.dto.CourseListDto;
+import com.fjut.jw.course.internal.web.dto.CourseOptionDto;
+import com.fjut.jw.course.internal.web.dto.CourseStatusChangeRequest;
 import com.fjut.jw.course.internal.web.dto.CourseUpdateRequest;
 import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.common.PageResult;
 import com.fjut.jw.teacher.TeacherApi;
 import com.fjut.jw.teacher.TeacherBasicDto;
+import com.fjut.jw.teacher.TeacherOptionDto;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -20,6 +28,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -121,6 +131,152 @@ public class CourseService {
         Page<Course> result = repository.findAll(spec,
                 PageRequest.of(Math.max(page, 1) - 1, Math.min(Math.max(size, 1), 100), Sort.by("id")));
         return PageResult.of(result.map(this::toListDto));
+    }
+
+    /**
+     * 课程状态变更(FR-CRS-03/04,C-03):仅允许按状态机流转,非法流转返回 4003;
+     * 重新开放选课要求任课教师在职,否则 4004(教师停用后课程需改派才能重新开放);
+     * 开放选课后学生立即可见,由角色 D 的开放课程查询体现。
+     */
+    @Transactional
+    public void changeStatus(Long id, CourseStatusChangeRequest request) {
+        CourseStatus target = CourseStatus.fromLabel(request.status());
+        if (target == null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "课程状态取值须为:待开放/开放选课/已截止/已结课/停用");
+        }
+        Course course = repository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "课程不存在"));
+        CourseStatus current = CourseStatus.fromLabel(course.getStatus());
+        if (!current.canTransitionTo(target)) {
+            throw new BusinessException(ErrorCode.COURSE_STATUS_INVALID,
+                    "课程当前状态[" + current.label() + "]不可流转到[" + target.label() + "]");
+        }
+        if (target == CourseStatus.OPEN) {
+            requireActiveTeacher(course.getTeacherId());
+        }
+        course.setStatus(target.label());
+        repository.save(course);
+    }
+
+    /**
+     * 选课校验用课程信息(C-05):容量、已选人数、余量、状态与学期;
+     * 课程不存在时抛业务异常,由调用方(角色 D)事务回滚。
+     */
+    @Transactional(readOnly = true)
+    public CourseEnrollmentDto getForEnrollment(Long courseId) {
+        Course course = repository.findById(courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "课程不存在"));
+        return new CourseEnrollmentDto(course.getId(), course.getName(), course.getCredits(),
+                course.getSemester(), course.getCapacity(), course.getSelectedCount(),
+                remainingOf(course), course.getStatus(), course.getTeacherId());
+    }
+
+    /**
+     * 开放选课课程分页(C-05):只返回"开放选课"状态,含余量实时计算;
+     * keyword 对名称/编号模糊,teacherName 通过在职教师候选按姓名匹配为 teacher_id 集合过滤,
+     * 不跨模块关联数据表。
+     */
+    @Transactional(readOnly = true)
+    public PageResult<OpenCourseDto> listOpenCourses(OpenCourseQuery query, int page, int size) {
+        Specification<Course> spec = (root, q, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("status"), CourseStatus.OPEN.label()));
+            if (hasText(query.keyword())) {
+                String keyword = "%" + query.keyword().trim() + "%";
+                predicates.add(cb.or(cb.like(root.get("name"), keyword),
+                        cb.like(root.get("courseNo"), keyword)));
+            }
+            if (hasText(query.category())) {
+                predicates.add(cb.equal(root.get("category"), query.category().trim()));
+            }
+            if (hasText(query.semester())) {
+                predicates.add(cb.equal(root.get("semester"), query.semester().trim()));
+            }
+            if (hasText(query.teacherName())) {
+                List<Long> teacherIds = teacherApi.listActiveOptions().stream()
+                        .filter(option -> option.name().contains(query.teacherName().trim()))
+                        .map(TeacherOptionDto::id)
+                        .toList();
+                if (teacherIds.isEmpty()) {
+                    return cb.disjunction();
+                }
+                predicates.add(root.get("teacherId").in(teacherIds));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        Page<Course> result = repository.findAll(spec,
+                PageRequest.of(Math.max(page, 1) - 1, Math.min(Math.max(size, 1), 100), Sort.by("id")));
+        return PageResult.of(result.map(this::toOpenDto));
+    }
+
+    /**
+     * 课程基本信息(C-05):编号、名称、学分、学期与任课教师,供角色 E 成绩与统计使用。
+     */
+    @Transactional(readOnly = true)
+    public CourseBasicDto getBasic(Long courseId) {
+        Course course = repository.findById(courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "课程不存在"));
+        TeacherBasicDto teacher = teacherApi.getBasic(course.getTeacherId());
+        return new CourseBasicDto(course.getId(), course.getCourseNo(), course.getName(),
+                course.getCredits(), course.getSemester(), course.getTeacherId(), teacher.name());
+    }
+
+    /**
+     * 课程选项(FR-CRS-02,C-06):按学期返回全部状态课程选项(编号、名称、学分),
+     * semester 缺省时取当前学期;供管理端与成绩统计选择课程。
+     */
+    @Transactional(readOnly = true)
+    public List<CourseOptionDto> listOptions(String semester) {
+        String target = hasText(semester) ? semester.trim() : currentSemester(LocalDate.now(ZoneId.of("Asia/Shanghai")));
+        Specification<Course> spec = (root, q, cb) -> cb.equal(root.get("semester"), target);
+        return repository.findAll(spec, Sort.by("courseNo")).stream()
+                .map(c -> new CourseOptionDto(String.valueOf(c.getId()), c.getCourseNo(),
+                        c.getName(), c.getCredits()))
+                .toList();
+    }
+
+    /**
+     * 教师本人任教课程(FR-CRS-02,C-06):只读,按当前登录教师过滤,含容量/已选/余量;
+     * 教师可见本人全部状态课程,semester 可选筛选。
+     */
+    @Transactional(readOnly = true)
+    public PageResult<CourseListDto> listByTeacher(Long teacherId, String semester, int page, int size) {
+        Specification<Course> spec = (root, q, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("teacherId"), teacherId));
+            if (hasText(semester)) {
+                predicates.add(cb.equal(root.get("semester"), semester.trim()));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        Page<Course> result = repository.findAll(spec,
+                PageRequest.of(Math.max(page, 1) - 1, Math.min(Math.max(size, 1), 100),
+                        Sort.by("semester", "id")));
+        return PageResult.of(result.map(this::toListDto));
+    }
+
+    /**
+     * 当前学期口径(C-06):9~12 月为"学年-1";1 月仍属上一学年第一学期;2~8 月为上一学年第二学期。
+     * 如学校教务口径不同,仅调整本方法。
+     */
+    public static String currentSemester(LocalDate date) {
+        int year = date.getYear();
+        int month = date.getMonthValue();
+        if (month >= 9) {
+            return year + "-" + (year + 1) + "-1";
+        }
+        if (month == 1) {
+            return (year - 1) + "-" + year + "-1";
+        }
+        return (year - 1) + "-" + year + "-2";
+    }
+
+    private OpenCourseDto toOpenDto(Course course) {
+        TeacherBasicDto teacher = teacherApi.getBasic(course.getTeacherId());
+        return new OpenCourseDto(course.getId(), course.getCourseNo(), course.getName(),
+                course.getCredits(), course.getSemester(), course.getTeacherId(), teacher.name(),
+                course.getCategory(), course.getCapacity(), remainingOf(course));
     }
 
     private void applyFields(Course course, String name, BigDecimal credits, Integer hours,
