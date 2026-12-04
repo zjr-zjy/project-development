@@ -10,6 +10,7 @@ import com.fjut.jw.course.OpenCourseQuery;
 import com.fjut.jw.course.internal.web.dto.CourseCreateRequest;
 import com.fjut.jw.course.internal.web.dto.CourseDetailDto;
 import com.fjut.jw.course.internal.web.dto.CourseListDto;
+import com.fjut.jw.course.internal.web.dto.CourseOptionDto;
 import com.fjut.jw.course.internal.web.dto.CourseStatusChangeRequest;
 import com.fjut.jw.course.internal.web.dto.CourseUpdateRequest;
 import com.fjut.jw.shared.common.BusinessException;
@@ -27,6 +28,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -217,6 +220,56 @@ public class CourseService {
         TeacherBasicDto teacher = teacherApi.getBasic(course.getTeacherId());
         return new CourseBasicDto(course.getId(), course.getCourseNo(), course.getName(),
                 course.getCredits(), course.getSemester(), course.getTeacherId(), teacher.name());
+    }
+
+    /**
+     * 课程选项(FR-CRS-02,C-06):按学期返回全部状态课程选项(编号、名称、学分),
+     * semester 缺省时取当前学期;供管理端与成绩统计选择课程。
+     */
+    @Transactional(readOnly = true)
+    public List<CourseOptionDto> listOptions(String semester) {
+        String target = hasText(semester) ? semester.trim() : currentSemester(LocalDate.now(ZoneId.of("Asia/Shanghai")));
+        Specification<Course> spec = (root, q, cb) -> cb.equal(root.get("semester"), target);
+        return repository.findAll(spec, Sort.by("courseNo")).stream()
+                .map(c -> new CourseOptionDto(String.valueOf(c.getId()), c.getCourseNo(),
+                        c.getName(), c.getCredits()))
+                .toList();
+    }
+
+    /**
+     * 教师本人任教课程(FR-CRS-02,C-06):只读,按当前登录教师过滤,含容量/已选/余量;
+     * 教师可见本人全部状态课程,semester 可选筛选。
+     */
+    @Transactional(readOnly = true)
+    public PageResult<CourseListDto> listByTeacher(Long teacherId, String semester, int page, int size) {
+        Specification<Course> spec = (root, q, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("teacherId"), teacherId));
+            if (hasText(semester)) {
+                predicates.add(cb.equal(root.get("semester"), semester.trim()));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        Page<Course> result = repository.findAll(spec,
+                PageRequest.of(Math.max(page, 1) - 1, Math.min(Math.max(size, 1), 100),
+                        Sort.by("semester", "id")));
+        return PageResult.of(result.map(this::toListDto));
+    }
+
+    /**
+     * 当前学期口径(C-06):9~12 月为"学年-1";1 月仍属上一学年第一学期;2~8 月为上一学年第二学期。
+     * 如学校教务口径不同,仅调整本方法。
+     */
+    public static String currentSemester(LocalDate date) {
+        int year = date.getYear();
+        int month = date.getMonthValue();
+        if (month >= 9) {
+            return year + "-" + (year + 1) + "-1";
+        }
+        if (month == 1) {
+            return (year - 1) + "-" + year + "-1";
+        }
+        return (year - 1) + "-" + year + "-2";
     }
 
     private OpenCourseDto toOpenDto(Course course) {
