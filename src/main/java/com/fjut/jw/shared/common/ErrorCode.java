@@ -27,6 +27,7 @@ public enum ErrorCode {
     // 3xxx 教师(B 维护)
     TEACHER_NO_EXISTS(3001, "工号已存在", HttpStatus.OK),
     TEACHER_NO_IMMUTABLE(3002, "工号不可修改", HttpStatus.OK),
+    TEACHER_SUSPENDED(3003, "教师已停用", HttpStatus.OK),
 
     // 9xxx 通用
     PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),
