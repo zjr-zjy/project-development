@@ -32,6 +32,11 @@ public enum ErrorCode {
     TEACHER_NO_IMMUTABLE(3002, "工号不可修改", HttpStatus.OK),
     TEACHER_SUSPENDED(3003, "教师已停用", HttpStatus.OK),
 
+    // 4xxx 课程(C 维护)
+    COURSE_NO_SEMESTER_EXISTS(4001, "课程编号与学期已存在", HttpStatus.OK),
+    TEACHER_UNAVAILABLE(4004, "任课教师不可用", HttpStatus.OK),
+    CREDITS_OR_HOURS_INVALID(4005, "学分或学时不合法", HttpStatus.OK),
+
     // 9xxx 通用
     PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),
     SYSTEM_ERROR(9001, "系统异常,请稍后再试", HttpStatus.INTERNAL_SERVER_ERROR);

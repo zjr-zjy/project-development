@@ -1,0 +1,172 @@
+package com.fjut.jw.course.internal.application;
+
+import com.fjut.jw.course.internal.model.Course;
+import com.fjut.jw.course.internal.repository.CourseRepository;
+import com.fjut.jw.course.internal.web.dto.CourseCreateRequest;
+import com.fjut.jw.course.internal.web.dto.CourseDetailDto;
+import com.fjut.jw.course.internal.web.dto.CourseListDto;
+import com.fjut.jw.course.internal.web.dto.CourseUpdateRequest;
+import com.fjut.jw.shared.common.BusinessException;
+import com.fjut.jw.shared.common.ErrorCode;
+import com.fjut.jw.shared.common.PageResult;
+import com.fjut.jw.teacher.TeacherApi;
+import com.fjut.jw.teacher.TeacherBasicDto;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 课程档案业务(FR-CRS-01/02,角色 C)。
+ * "课程编号 + 学期"为业务唯一键,冲突返回 4001;学分 0.5~10、学时正整数不合法返回 4005;
+ * 任课教师必须为在职教师,不可用返回 4004(通过 TeacherApi 校验,不直接查询 teacher 表);
+ * 课程编号与学期创建后不可修改;课程不物理删除,停用由 C-03 状态机提供。
+ */
+@Service
+public class CourseService {
+
+    private static final BigDecimal MIN_CREDITS = new BigDecimal("0.5");
+    private static final BigDecimal MAX_CREDITS = new BigDecimal("10");
+
+    private final CourseRepository repository;
+    private final TeacherApi teacherApi;
+
+    public CourseService(CourseRepository repository, TeacherApi teacherApi) {
+        this.repository = repository;
+        this.teacherApi = teacherApi;
+    }
+
+    /**
+     * 新增课程(FR-CRS-01):初始状态待开放,selected_count 归零。
+     */
+    @Transactional
+    public Long create(CourseCreateRequest request) {
+        if (repository.existsByCourseNoAndSemester(request.courseNo(), request.semester())) {
+            throw new BusinessException(ErrorCode.COURSE_NO_SEMESTER_EXISTS);
+        }
+        validateCreditsAndHours(request.credits(), request.hours());
+        requireActiveTeacher(request.teacherId());
+        Course course = new Course();
+        course.setCourseNo(request.courseNo());
+        applyFields(course, request.name(), request.credits(), request.hours(),
+                request.category(), request.capacity(), request.teacherId(), request.description());
+        course.setSemester(request.semester());
+        course = repository.save(course);
+        return course.getId();
+    }
+
+    /**
+     * 编辑课程(FR-CRS-01):课程编号与学期不可修改,请求中即使携带也忽略;
+     * 容量不得低于已选人数的下限校验由 C-04 提供(4002),此处仅校验容量为正整数。
+     */
+    @Transactional
+    public void update(Long id, CourseUpdateRequest request) {
+        Course course = repository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "课程不存在"));
+        validateCreditsAndHours(request.credits(), request.hours());
+        requireActiveTeacher(request.teacherId());
+        applyFields(course, request.name(), request.credits(), request.hours(),
+                request.category(), request.capacity(), request.teacherId(), request.description());
+        repository.save(course);
+    }
+
+    /**
+     * 课程详情(FR-CRS-02)。
+     */
+    @Transactional(readOnly = true)
+    public CourseDetailDto getDetail(Long id) {
+        Course course = repository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "课程不存在"));
+        TeacherBasicDto teacher = teacherApi.getBasic(course.getTeacherId());
+        return new CourseDetailDto(String.valueOf(course.getId()), course.getCourseNo(), course.getName(),
+                course.getCredits(), course.getHours(), course.getCategory(), course.getSemester(),
+                course.getCapacity(), course.getSelectedCount(), remainingOf(course),
+                String.valueOf(course.getTeacherId()), teacher.name(), course.getStatus(),
+                course.getDescription(), course.getCreatedAt(), course.getUpdatedAt());
+    }
+
+    /**
+     * 组合分页查询(FR-CRS-02):编号精确、名称模糊、学期/教师/状态精确。
+     * 任课教师姓名通过 TeacherApi 组合,不跨模块关联数据表。
+     */
+    @Transactional(readOnly = true)
+    public PageResult<CourseListDto> list(String courseNo, String name, String semester,
+                                          Long teacherId, String status, int page, int size) {
+        Specification<Course> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (hasText(courseNo)) {
+                predicates.add(cb.equal(root.get("courseNo"), courseNo.trim()));
+            }
+            if (hasText(name)) {
+                predicates.add(cb.like(root.get("name"), "%" + name.trim() + "%"));
+            }
+            if (hasText(semester)) {
+                predicates.add(cb.equal(root.get("semester"), semester.trim()));
+            }
+            if (teacherId != null) {
+                predicates.add(cb.equal(root.get("teacherId"), teacherId));
+            }
+            if (hasText(status)) {
+                predicates.add(cb.equal(root.get("status"), status.trim()));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        Page<Course> result = repository.findAll(spec,
+                PageRequest.of(Math.max(page, 1) - 1, Math.min(Math.max(size, 1), 100), Sort.by("id")));
+        return PageResult.of(result.map(this::toListDto));
+    }
+
+    private void applyFields(Course course, String name, BigDecimal credits, Integer hours,
+                             String category, Integer capacity, Long teacherId, String description) {
+        course.setName(name);
+        course.setCredits(credits);
+        course.setHours(hours);
+        course.setCategory(category);
+        course.setCapacity(capacity);
+        course.setTeacherId(teacherId);
+        course.setDescription(blankToNull(description));
+    }
+
+    private void validateCreditsAndHours(BigDecimal credits, Integer hours) {
+        if (credits.compareTo(MIN_CREDITS) < 0 || credits.compareTo(MAX_CREDITS) > 0 || hours <= 0) {
+            throw new BusinessException(ErrorCode.CREDITS_OR_HOURS_INVALID,
+                    "学分取值 0.5~10 且保留一位小数,学时为正整数");
+        }
+    }
+
+    private void requireActiveTeacher(Long teacherId) {
+        if (!teacherApi.isActive(teacherId)) {
+            throw new BusinessException(ErrorCode.TEACHER_UNAVAILABLE, "任课教师不存在或已停用");
+        }
+    }
+
+    private int remainingOf(Course course) {
+        return course.getCapacity() - course.getSelectedCount();
+    }
+
+    private CourseListDto toListDto(Course course) {
+        TeacherBasicDto teacher = teacherApi.getBasic(course.getTeacherId());
+        return new CourseListDto(String.valueOf(course.getId()), course.getCourseNo(), course.getName(),
+                course.getCredits(), course.getHours(), course.getCategory(), course.getSemester(),
+                course.getCapacity(), course.getSelectedCount(), remainingOf(course),
+                String.valueOf(course.getTeacherId()), teacher.name(), course.getStatus());
+    }
+
+    private String blankToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+}
