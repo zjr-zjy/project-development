@@ -1,10 +1,12 @@
 package com.fjut.jw.course.internal.application;
 
+import com.fjut.jw.course.internal.domain.CourseStatus;
 import com.fjut.jw.course.internal.model.Course;
 import com.fjut.jw.course.internal.repository.CourseRepository;
 import com.fjut.jw.course.internal.web.dto.CourseCreateRequest;
 import com.fjut.jw.course.internal.web.dto.CourseDetailDto;
 import com.fjut.jw.course.internal.web.dto.CourseListDto;
+import com.fjut.jw.course.internal.web.dto.CourseStatusChangeRequest;
 import com.fjut.jw.course.internal.web.dto.CourseUpdateRequest;
 import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
@@ -121,6 +123,32 @@ public class CourseService {
         Page<Course> result = repository.findAll(spec,
                 PageRequest.of(Math.max(page, 1) - 1, Math.min(Math.max(size, 1), 100), Sort.by("id")));
         return PageResult.of(result.map(this::toListDto));
+    }
+
+    /**
+     * 课程状态变更(FR-CRS-03/04,C-03):仅允许按状态机流转,非法流转返回 4003;
+     * 重新开放选课要求任课教师在职,否则 4004(教师停用后课程需改派才能重新开放);
+     * 开放选课后学生立即可见,由角色 D 的开放课程查询体现。
+     */
+    @Transactional
+    public void changeStatus(Long id, CourseStatusChangeRequest request) {
+        CourseStatus target = CourseStatus.fromLabel(request.status());
+        if (target == null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "课程状态取值须为:待开放/开放选课/已截止/已结课/停用");
+        }
+        Course course = repository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "课程不存在"));
+        CourseStatus current = CourseStatus.fromLabel(course.getStatus());
+        if (!current.canTransitionTo(target)) {
+            throw new BusinessException(ErrorCode.COURSE_STATUS_INVALID,
+                    "课程当前状态[" + current.label() + "]不可流转到[" + target.label() + "]");
+        }
+        if (target == CourseStatus.OPEN) {
+            requireActiveTeacher(course.getTeacherId());
+        }
+        course.setStatus(target.label());
+        repository.save(course);
     }
 
     private void applyFields(Course course, String name, BigDecimal credits, Integer hours,

@@ -34,6 +34,7 @@ public enum ErrorCode {
 
     // 4xxx 课程(C 维护)
     COURSE_NO_SEMESTER_EXISTS(4001, "课程编号与学期已存在", HttpStatus.OK),
+    COURSE_STATUS_INVALID(4003, "课程状态不允许该操作", HttpStatus.OK),
     TEACHER_UNAVAILABLE(4004, "任课教师不可用", HttpStatus.OK),
     CREDITS_OR_HOURS_INVALID(4005, "学分或学时不合法", HttpStatus.OK),
 

@@ -59,13 +59,24 @@ class CourseAdminTest {
 
     private MockHttpSession adminSession;
 
+    /** 本测试类使用的固定课程编号,重跑前先清理残留,保证幂等 */
+    private static final List<String> TEST_COURSE_NOS = List.of(
+            "CS101", "CS102", "CS103", "CS104", "CS105", "CS201", "CS202", "CS203", "CS301", "CS401");
+
     @BeforeEach
     void setUp() throws Exception {
+        cleanLeftoverCourses();
         createdCourseIds.clear();
         createdTeacherNos.clear();
         createdUsernames.clear();
         createAccount("admin_c02", "Passw0rd", Role.ADMIN, 1);
         adminSession = login("admin_c02", "Passw0rd");
+    }
+
+    private void cleanLeftoverCourses() {
+        courseRepository.findAll().stream()
+                .filter(c -> TEST_COURSE_NOS.contains(c.getCourseNo()))
+                .forEach(courseRepository::delete);
     }
 
     @AfterEach
@@ -123,14 +134,17 @@ class CourseAdminTest {
         long teacherId = createTeacher("T2026403", "课程张老师");
         createCourse("CS103", "操作系统", teacherId, "2026-2027-1");
 
-        mockMvc.perform(post("/api/courses")
+        MvcResult result = mockMvc.perform(post("/api/courses")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createBody("CS103", "操作系统", "4.0", 64, "必修",
                                 "2026-2027-2", 60, teacherId, ""))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        createdCourseIds.add(Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id")));
     }
 
     @Test
