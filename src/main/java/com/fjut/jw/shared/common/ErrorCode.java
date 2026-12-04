@@ -38,6 +38,13 @@ public enum ErrorCode {
     TEACHER_UNAVAILABLE(4004, "任课教师不可用", HttpStatus.OK),
     CREDITS_OR_HOURS_INVALID(4005, "学分或学时不合法", HttpStatus.OK),
 
+    // 5xxx 选课(D 维护)
+    ENROLL_STUDENT_STATUS_DENIED(5001, "学籍状态非在读,无选课资格", HttpStatus.OK),
+    ENROLL_CAPACITY_FULL(5002, "课程余量不足", HttpStatus.OK),
+    ENROLL_COURSE_NOT_OPEN(5003, "课程不在开放选课状态", HttpStatus.OK),
+    ENROLL_DUPLICATED(5004, "已选过该课程", HttpStatus.OK),
+    ENROLL_CONFLICT_RETRY(5008, "操作繁忙,请稍后重试", HttpStatus.OK),
+
     // 9xxx 通用
     PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),
     SYSTEM_ERROR(9001, "系统异常,请稍后再试", HttpStatus.INTERNAL_SERVER_ERROR);
