@@ -12,6 +12,7 @@ import com.fjut.jw.teacher.internal.model.Teacher;
 import com.fjut.jw.teacher.internal.repository.TeacherRepository;
 import com.fjut.jw.teacher.internal.web.dto.TeacherCreateRequest;
 import com.fjut.jw.teacher.internal.web.dto.TeacherListDto;
+import com.fjut.jw.teacher.internal.web.dto.TeacherMeDto;
 import com.fjut.jw.teacher.internal.web.dto.TeacherUpdateRequest;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
@@ -164,6 +165,18 @@ public class TeacherService {
         return repository.findById(teacherId)
                 .map(t -> new TeacherBasicDto(t.getTeacherNo(), t.getName(), t.getDepartment()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "教师不存在"));
+    }
+
+    /**
+     * 教师本人档案(B-08):按当前登录账户 refId 定位,只读返回完整联系方式。
+     */
+    @Transactional(readOnly = true)
+    public TeacherMeDto getMyProfile(Long teacherId) {
+        Teacher teacher = repository.findById(teacherId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "教师不存在"));
+        return new TeacherMeDto(String.valueOf(teacher.getId()), teacher.getTeacherNo(), teacher.getName(),
+                teacher.getGender(), teacher.getTitle(), teacher.getDepartment(), teacher.getQualification(),
+                teacher.getPhone(), teacher.getEmail(), teacher.getStatus());
     }
 
     private void applyFields(Teacher teacher, String name, String gender, String title,

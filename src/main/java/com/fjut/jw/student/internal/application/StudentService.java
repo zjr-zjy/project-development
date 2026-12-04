@@ -9,6 +9,7 @@ import com.fjut.jw.student.internal.model.Student;
 import com.fjut.jw.student.internal.repository.StudentRepository;
 import com.fjut.jw.student.internal.web.dto.StudentCreateRequest;
 import com.fjut.jw.student.internal.web.dto.StudentListDto;
+import com.fjut.jw.student.internal.web.dto.StudentMeDto;
 import com.fjut.jw.student.internal.web.dto.StudentUpdateRequest;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
@@ -128,6 +129,18 @@ public class StudentService {
         Page<Student> result = repository.findAll(spec,
                 PageRequest.of(Math.max(page, 1) - 1, Math.min(Math.max(size, 1), 100), Sort.by("id")));
         return PageResult.of(result.map(this::toListDto));
+    }
+
+    /**
+     * 学生本人档案(B-08):按当前登录账户 refId 定位,只读返回完整联系方式。
+     */
+    @Transactional(readOnly = true)
+    public StudentMeDto getMyProfile(Long studentId) {
+        Student student = repository.findById(studentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "学生不存在"));
+        return new StudentMeDto(String.valueOf(student.getId()), student.getStudentNo(), student.getName(),
+                student.getGender(), student.getClassName(), student.getMajor(), student.getGradeYear(),
+                student.getPhone(), student.getEmail(), student.getStatus(), student.getEnrollDate());
     }
 
     private void applyFields(Student student, String name, String gender, String className,

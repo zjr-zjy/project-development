@@ -4,12 +4,16 @@ import com.fjut.jw.shared.audit.Audited;
 import com.fjut.jw.shared.common.ApiResponse;
 import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.common.PageResult;
+import com.fjut.jw.shared.security.CurrentUserDto;
+import com.fjut.jw.shared.security.CurrentUserService;
+import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.student.internal.application.StudentImportService;
 import com.fjut.jw.student.internal.application.StudentService;
 import com.fjut.jw.student.internal.web.dto.CreatedIdDto;
 import com.fjut.jw.student.internal.web.dto.ImportResultDto;
 import com.fjut.jw.student.internal.web.dto.StudentCreateRequest;
 import com.fjut.jw.student.internal.web.dto.StudentListDto;
+import com.fjut.jw.student.internal.web.dto.StudentMeDto;
 import com.fjut.jw.student.internal.web.dto.StudentStatusChangeRequest;
 import com.fjut.jw.student.internal.web.dto.StudentUpdateRequest;
 import jakarta.validation.Valid;
@@ -39,10 +43,13 @@ public class StudentController {
 
     private final StudentService studentService;
     private final StudentImportService studentImportService;
+    private final CurrentUserService currentUserService;
 
-    public StudentController(StudentService studentService, StudentImportService studentImportService) {
+    public StudentController(StudentService studentService, StudentImportService studentImportService,
+                             CurrentUserService currentUserService) {
         this.studentService = studentService;
         this.studentImportService = studentImportService;
+        this.currentUserService = currentUserService;
     }
 
     @GetMapping
@@ -77,6 +84,16 @@ public class StudentController {
                                           @Valid @RequestBody StudentStatusChangeRequest request) {
         studentService.changeStatus(id, request.status(), request.reason());
         return ApiResponse.ok();
+    }
+
+    /**
+     * 学生本人档案(B-08):按当前登录账户定位,只读;方法级注解覆盖类级 ADMIN。
+     */
+    @GetMapping("/me")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ApiResponse<StudentMeDto> me() {
+        CurrentUserDto user = currentUserService.requireRole(Role.STUDENT);
+        return ApiResponse.ok(studentService.getMyProfile(user.refId()));
     }
 
     /**

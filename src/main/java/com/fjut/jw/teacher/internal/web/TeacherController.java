@@ -3,11 +3,15 @@ package com.fjut.jw.teacher.internal.web;
 import com.fjut.jw.shared.audit.Audited;
 import com.fjut.jw.shared.common.ApiResponse;
 import com.fjut.jw.shared.common.PageResult;
+import com.fjut.jw.shared.security.CurrentUserDto;
+import com.fjut.jw.shared.security.CurrentUserService;
+import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.teacher.TeacherOptionDto;
 import com.fjut.jw.teacher.internal.application.TeacherService;
 import com.fjut.jw.teacher.internal.web.dto.CreatedIdDto;
 import com.fjut.jw.teacher.internal.web.dto.TeacherCreateRequest;
 import com.fjut.jw.teacher.internal.web.dto.TeacherListDto;
+import com.fjut.jw.teacher.internal.web.dto.TeacherMeDto;
 import com.fjut.jw.teacher.internal.web.dto.TeacherQualificationRequest;
 import com.fjut.jw.teacher.internal.web.dto.TeacherStatusChangeRequest;
 import com.fjut.jw.teacher.internal.web.dto.TeacherUpdateRequest;
@@ -36,9 +40,11 @@ import java.util.List;
 public class TeacherController {
 
     private final TeacherService teacherService;
+    private final CurrentUserService currentUserService;
 
-    public TeacherController(TeacherService teacherService) {
+    public TeacherController(TeacherService teacherService, CurrentUserService currentUserService) {
         this.teacherService = teacherService;
+        this.currentUserService = currentUserService;
     }
 
     @GetMapping
@@ -87,6 +93,16 @@ public class TeacherController {
                                                  @Valid @RequestBody TeacherQualificationRequest request) {
         teacherService.updateQualification(id, request.qualification());
         return ApiResponse.ok();
+    }
+
+    /**
+     * 教师本人档案(B-08):按当前登录账户定位,只读;方法级注解覆盖类级 ADMIN。
+     */
+    @GetMapping("/me")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ApiResponse<TeacherMeDto> me() {
+        CurrentUserDto user = currentUserService.requireRole(Role.TEACHER);
+        return ApiResponse.ok(teacherService.getMyProfile(user.refId()));
     }
 
     /**
