@@ -4,12 +4,16 @@ import com.fjut.jw.course.internal.application.CourseService;
 import com.fjut.jw.course.internal.web.dto.CourseCreateRequest;
 import com.fjut.jw.course.internal.web.dto.CourseDetailDto;
 import com.fjut.jw.course.internal.web.dto.CourseListDto;
+import com.fjut.jw.course.internal.web.dto.CourseOptionDto;
 import com.fjut.jw.course.internal.web.dto.CourseStatusChangeRequest;
 import com.fjut.jw.course.internal.web.dto.CourseUpdateRequest;
 import com.fjut.jw.course.internal.web.dto.CreatedIdDto;
 import com.fjut.jw.shared.audit.Audited;
 import com.fjut.jw.shared.common.ApiResponse;
 import com.fjut.jw.shared.common.PageResult;
+import com.fjut.jw.shared.security.CurrentUserDto;
+import com.fjut.jw.shared.security.CurrentUserService;
+import com.fjut.jw.shared.security.Role;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +25,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * 课程档案管理接口(FR-CRS-01/02,角色 C)。
@@ -34,9 +40,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class CourseController {
 
     private final CourseService courseService;
+    private final CurrentUserService currentUserService;
 
-    public CourseController(CourseService courseService) {
+    public CourseController(CourseService courseService, CurrentUserService currentUserService) {
         this.courseService = courseService;
+        this.currentUserService = currentUserService;
     }
 
     /**
@@ -60,6 +68,29 @@ public class CourseController {
     @GetMapping("/{id}")
     public ApiResponse<CourseDetailDto> detail(@PathVariable Long id) {
         return ApiResponse.ok(courseService.getDetail(id));
+    }
+
+    /**
+     * 课程选项(FR-CRS-02,C-06):登录用户可用,semester 缺省取当前学期。
+     */
+    @GetMapping("/options")
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<List<CourseOptionDto>> options(
+            @RequestParam(required = false) String semester) {
+        return ApiResponse.ok(courseService.listOptions(semester));
+    }
+
+    /**
+     * 教师本人任教课程(FR-CRS-02,C-06):按当前登录账户定位,只读,semester 可选。
+     */
+    @GetMapping("/teaching")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ApiResponse<PageResult<CourseListDto>> teaching(
+            @RequestParam(required = false) String semester,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        CurrentUserDto user = currentUserService.requireRole(Role.TEACHER);
+        return ApiResponse.ok(courseService.listByTeacher(user.refId(), semester, page, size));
     }
 
     /**
