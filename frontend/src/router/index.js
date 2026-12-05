@@ -5,6 +5,8 @@ import MainLayout from '../layouts/MainLayout.vue'
 import AccountManageView from '../views/admin/AccountManageView.vue'
 import StudentList from '../views/student/StudentList.vue'
 import TeacherList from '../views/teacher/TeacherList.vue'
+import CourseList from '../views/course/CourseList.vue'
+import TeacherCourses from '../views/course/TeacherCourses.vue'
 import ProfileView from '../views/profile/ProfileView.vue'
 import PlaceholderView from '../views/PlaceholderView.vue'
 
@@ -40,8 +42,14 @@ const routes = [
       {
         path: 'admin/courses',
         name: 'admin-courses',
-        component: PlaceholderView,
+        component: CourseList,
         meta: { title: '课程管理', roles: ['ADMIN'], owner: 'C' },
+      },
+      {
+        path: 'teaching/courses',
+        name: 'teaching-courses',
+        component: TeacherCourses,
+        meta: { title: '任教课程', roles: ['TEACHER'], owner: 'C' },
       },
       {
         path: 'admin/enrollments',
