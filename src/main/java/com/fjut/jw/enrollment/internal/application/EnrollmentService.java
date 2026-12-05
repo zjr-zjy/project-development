@@ -113,12 +113,7 @@ public class EnrollmentService {
         LocalDateTime now = LocalDateTime.now();
         try {
             if (existing.isPresent()) {
-                Enrollment reused = existing.get();
-                reused.setStatus(EnrollmentStatus.ENROLLED.label());
-                reused.setEnrollTime(now);
-                reused.setDropTime(null);
-                Enrollment saved = repository.save(reused);
-                // 同事务写入选课成功事件,提交后异步投递给成绩模块(D-06)
+                Enrollment saved = flipExistingToEnrolled(existing.get().getId(), now);
                 eventService.append(saved);
                 return buildResult(saved, course);
             }
@@ -142,13 +137,33 @@ public class EnrollmentService {
                 throw new BusinessException(ErrorCode.ENROLL_DUPLICATED);
             }
             // 已退:重试一次复用更新
-            concurrent.setStatus(EnrollmentStatus.ENROLLED.label());
-            concurrent.setEnrollTime(now);
-            concurrent.setDropTime(null);
-            Enrollment saved = repository.save(concurrent);
+            Enrollment saved = flipExistingToEnrolled(concurrent.getId(), now);
             eventService.append(saved);
             return buildResult(saved, course);
         }
+    }
+
+    /**
+     * 复用更新(D-08 并发防护):仅当记录仍为"已退"时条件翻转为"已选"。
+     * 并发窗口下另一事务已复用(受影响 0 行)时重查:已选返回 5004(本事务回滚释放已占名额),
+     * 仍为已退则重试一次,仍未翻转返回 5008;清空持久化上下文避免提交时旧实体值覆盖条件更新。
+     */
+    private Enrollment flipExistingToEnrolled(Long enrollmentId, LocalDateTime now) {
+        int flipped = repository.flipStatus(enrollmentId,
+                EnrollmentStatus.ENROLLED.label(), now, EnrollmentStatus.DROPPED.label());
+        if (flipped == 0) {
+            Enrollment current = repository.findById(enrollmentId).orElse(null);
+            if (current != null && EnrollmentStatus.ENROLLED.label().equals(current.getStatus())) {
+                throw new BusinessException(ErrorCode.ENROLL_DUPLICATED);
+            }
+            flipped = repository.flipStatus(enrollmentId,
+                    EnrollmentStatus.ENROLLED.label(), now, EnrollmentStatus.DROPPED.label());
+            if (flipped == 0) {
+                throw new BusinessException(ErrorCode.ENROLL_CONFLICT_RETRY);
+            }
+        }
+        entityManager.clear();
+        return repository.findById(enrollmentId).orElseThrow();
     }
 
     /**
