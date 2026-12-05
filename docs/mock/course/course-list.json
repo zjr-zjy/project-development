@@ -1,0 +1,56 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "items": [
+      {
+        "id": "1024",
+        "courseNo": "CS101",
+        "name": "计算机网络",
+        "credits": 3.5,
+        "hours": 48,
+        "category": "必修",
+        "semester": "2026-2027-1",
+        "capacity": 60,
+        "selectedCount": 33,
+        "remaining": 27,
+        "teacherId": "5",
+        "teacherName": "王老师",
+        "status": "开放选课"
+      },
+      {
+        "id": "1025",
+        "courseNo": "CS102",
+        "name": "数据结构",
+        "credits": 3.0,
+        "hours": 48,
+        "category": "必修",
+        "semester": "2026-2027-1",
+        "capacity": 60,
+        "selectedCount": 60,
+        "remaining": 0,
+        "teacherId": "6",
+        "teacherName": "李老师",
+        "status": "开放选课"
+      },
+      {
+        "id": "1026",
+        "courseNo": "CS201",
+        "name": "数据库原理",
+        "credits": 3.0,
+        "hours": 56,
+        "category": "限选",
+        "semester": "2026-2027-1",
+        "capacity": 45,
+        "selectedCount": 12,
+        "remaining": 33,
+        "teacherId": "7",
+        "teacherName": "张老师",
+        "status": "待开放"
+      }
+    ],
+    "total": 3,
+    "page": 1,
+    "size": 10
+  }
+}

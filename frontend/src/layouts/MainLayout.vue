@@ -11,6 +11,7 @@ const MENU_MAP = {
   'admin-students': { path: '/admin/students', label: '学籍管理' },
   'admin-teachers': { path: '/admin/teachers', label: '教师管理' },
   'admin-courses': { path: '/admin/courses', label: '课程管理' },
+  'teaching-courses': { path: '/teaching/courses', label: '任教课程' },
   'admin-enrollments': { path: '/admin/enrollments', label: '选课管理' },
   'admin-grades': { path: '/admin/grades', label: '成绩管理' },
   'profile': { path: '/profile', label: '个人档案' },
@@ -45,6 +46,10 @@ const menuItems = computed(() => {
   const isStudentOrTeacher = ['STUDENT', 'TEACHER'].includes(store.user?.role)
   if (isStudentOrTeacher && !items.some((item) => item.path === '/profile')) {
     items.push({ path: '/profile', label: '个人档案' })
+  }
+  // 任教课程入口(C-07):教师角色本地追加,只读查看本人任教课程
+  if (store.user?.role === 'TEACHER' && !items.some((item) => item.path === '/teaching/courses')) {
+    items.push({ path: '/teaching/courses', label: '任教课程' })
   }
   return items
 })

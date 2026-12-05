@@ -1,0 +1,9 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": [
+    { "id": "1024", "courseNo": "CS101", "name": "计算机网络", "credits": 3.5 },
+    { "id": "1025", "courseNo": "CS102", "name": "数据结构", "credits": 3.0 },
+    { "id": "1026", "courseNo": "CS201", "name": "数据库原理", "credits": 3.0 }
+  ]
+}

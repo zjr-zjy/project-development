@@ -1,0 +1,22 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "id": "1024",
+    "courseNo": "CS101",
+    "name": "计算机网络",
+    "credits": 3.5,
+    "hours": 48,
+    "category": "必修",
+    "semester": "2026-2027-1",
+    "capacity": 60,
+    "selectedCount": 33,
+    "remaining": 27,
+    "teacherId": "5",
+    "teacherName": "王老师",
+    "status": "开放选课",
+    "description": "TCP/IP 协议与网络编程,含局域网组网实验。",
+    "createdAt": "2026-11-20 10:00:00",
+    "updatedAt": "2026-12-01 09:30:00"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "items": [
+      {
+        "courseId": "1024",
+        "courseNo": "CS101",
+        "name": "计算机网络",
+        "credits": 3.5,
+        "semester": "2026-2027-1",
+        "teacherId": "5",
+        "teacherName": "王老师",
+        "category": "必修",
+        "capacity": 60,
+        "remaining": 27
+      },
+      {
+        "courseId": "1025",
+        "courseNo": "CS103",
+        "name": "操作系统",
+        "credits": 4.0,
+        "semester": "2026-2027-1",
+        "teacherId": "6",
+        "teacherName": "李老师",
+        "category": "必修",
+        "capacity": 50,
+        "remaining": 5
+      },
+      {
+        "courseId": "1027",
+        "courseNo": "CS301",
+        "name": "机器学习导论",
+        "credits": 2.5,
+        "semester": "2026-2027-1",
+        "teacherId": "8",
+        "teacherName": "陈老师",
+        "category": "选修",
+        "capacity": 40,
+        "remaining": 0
+      }
+    ],
+    "total": 3,
+    "page": 1,
+    "size": 10
+  }
+}
