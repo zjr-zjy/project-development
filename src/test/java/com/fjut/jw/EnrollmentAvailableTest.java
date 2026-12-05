@@ -4,6 +4,7 @@ import com.fjut.jw.course.internal.repository.CourseRepository;
 import com.fjut.jw.enrollment.internal.domain.EnrollmentStatus;
 import com.fjut.jw.enrollment.internal.model.Enrollment;
 import com.fjut.jw.enrollment.internal.repository.EnrollmentRepository;
+import com.fjut.jw.enrollment.internal.repository.EnrollmentEventRepository;
 import com.fjut.jw.shared.internal.model.UserAccount;
 import com.fjut.jw.shared.internal.repository.UserAccountRepository;
 import com.fjut.jw.shared.security.Role;
@@ -44,6 +45,9 @@ class EnrollmentAvailableTest {
 
     @Autowired
     private EnrollmentRepository enrollmentRepository;
+
+    @Autowired
+    private EnrollmentEventRepository eventRepository;
 
     @Autowired
     private CourseRepository courseRepository;
@@ -99,6 +103,7 @@ class EnrollmentAvailableTest {
     @AfterEach
     void cleanup() {
         enrollmentRepository.deleteAll();
+        eventRepository.deleteAll();
         createdCourseIds.forEach(courseRepository::deleteById);
         createdStudentIds.forEach(studentRepository::deleteById);
         createdTeacherNos.forEach(no -> teacherRepository.findAll().stream()

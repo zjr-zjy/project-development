@@ -45,19 +45,22 @@ public class EnrollmentService {
     private final CurrentUserService currentUserService;
     private final EntityManager entityManager;
     private final GradeStatusPort gradeStatusPort;
+    private final EnrollmentEventService eventService;
 
     public EnrollmentService(EnrollmentRepository repository,
                              StudentApi studentApi,
                              CourseApi courseApi,
                              CurrentUserService currentUserService,
                              EntityManager entityManager,
-                             GradeStatusPort gradeStatusPort) {
+                             GradeStatusPort gradeStatusPort,
+                             EnrollmentEventService eventService) {
         this.repository = repository;
         this.studentApi = studentApi;
         this.courseApi = courseApi;
         this.currentUserService = currentUserService;
         this.entityManager = entityManager;
         this.gradeStatusPort = gradeStatusPort;
+        this.eventService = eventService;
     }
 
     /**
@@ -114,14 +117,19 @@ public class EnrollmentService {
                 reused.setStatus(EnrollmentStatus.ENROLLED.label());
                 reused.setEnrollTime(now);
                 reused.setDropTime(null);
-                return buildResult(repository.save(reused), course);
+                Enrollment saved = repository.save(reused);
+                // 同事务写入选课成功事件,提交后异步投递给成绩模块(D-06)
+                eventService.append(saved);
+                return buildResult(saved, course);
             }
             Enrollment enrollment = new Enrollment();
             enrollment.setStudentId(studentId);
             enrollment.setCourseId(courseId);
             enrollment.setStatus(EnrollmentStatus.ENROLLED.label());
             enrollment.setEnrollTime(now);
-            return buildResult(repository.saveAndFlush(enrollment), course);
+            Enrollment saved = repository.saveAndFlush(enrollment);
+            eventService.append(saved);
+            return buildResult(saved, course);
         } catch (DataIntegrityViolationException conflict) {
             // 清空持久化上下文:失败的插入仍挂在会话里,重查的自动 flush 会再次抛出同一异常
             entityManager.clear();
@@ -137,7 +145,9 @@ public class EnrollmentService {
             concurrent.setStatus(EnrollmentStatus.ENROLLED.label());
             concurrent.setEnrollTime(now);
             concurrent.setDropTime(null);
-            return buildResult(repository.save(concurrent), course);
+            Enrollment saved = repository.save(concurrent);
+            eventService.append(saved);
+            return buildResult(saved, course);
         }
     }
 
