@@ -30,4 +30,19 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
     List<Enrollment> findByStudentIdAndCourseIdInAndStatus(Long studentId,
                                                            Collection<Long> courseIds,
                                                            String status);
+
+    /**
+     * 学生本人的指定状态记录,按选课时间倒序("我的选课"数据源)。
+     */
+    List<Enrollment> findByStudentIdAndStatusOrderByEnrollTimeDesc(Long studentId, String status);
+
+    /**
+     * 课程的有效选课记录("已选"),供名单查询与名单导出。
+     */
+    List<Enrollment> findByCourseIdAndStatusOrderByEnrollTimeAsc(Long courseId, String status);
+
+    /**
+     * 课程有效选课人数统计("已选")。
+     */
+    long countByCourseIdAndStatus(Long courseId, String status);
 }
