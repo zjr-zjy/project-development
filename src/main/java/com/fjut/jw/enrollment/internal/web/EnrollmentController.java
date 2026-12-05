@@ -3,6 +3,7 @@ package com.fjut.jw.enrollment.internal.web;
 import com.fjut.jw.enrollment.internal.application.EnrollmentQueryService;
 import com.fjut.jw.enrollment.internal.application.EnrollmentService;
 import com.fjut.jw.enrollment.internal.web.dto.AvailableCourseDto;
+import com.fjut.jw.enrollment.internal.web.dto.DropResultDto;
 import com.fjut.jw.enrollment.internal.web.dto.EnrollRequest;
 import com.fjut.jw.enrollment.internal.web.dto.EnrollResultDto;
 import com.fjut.jw.shared.common.ApiResponse;
@@ -10,6 +11,7 @@ import com.fjut.jw.shared.common.PageResult;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,9 +19,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 选课接口(FR-ENR-01/02,角色 D,D-03 交付选课提交、D-02 交付可选课程查询;
- * 退课 D-04、我的选课与名单 D-05)。
- * 仅学生可操作,身份由会话确定;余量不足 5002、非开放 5003、重复 5004、非在读 5001、并发冲突 5008。
+ * 选课接口(FR-ENR-01/02/03,角色 D,D-03 选课提交、D-02 可选课程查询、D-04 退课;
+ * 我的选课与名单 D-05)。
+ * 仅学生可操作,身份由会话确定;退课窗口关闭 5005、成绩已定 5006、记录越权/不存在 5007。
  */
 @RestController
 @RequestMapping("/api/enrollments")
@@ -57,5 +59,14 @@ public class EnrollmentController {
     @PostMapping
     public ApiResponse<EnrollResultDto> enroll(@Valid @RequestBody EnrollRequest request) {
         return ApiResponse.ok(enrollmentService.enroll(request.courseId()));
+    }
+
+    /**
+     * 退课(FR-ENR-03,D-04):仅本人"已选"记录;退课窗口与成绩状态校验后
+     * 在同一事务内释放名额并保留已退记录。
+     */
+    @PostMapping("/{id}/drop")
+    public ApiResponse<DropResultDto> drop(@PathVariable Long id) {
+        return ApiResponse.ok(enrollmentService.drop(id));
     }
 }
