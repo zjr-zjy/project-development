@@ -4,10 +4,14 @@ import com.fjut.jw.course.CourseApi;
 import com.fjut.jw.course.CourseBasicDto;
 import com.fjut.jw.enrollment.EnrollmentApi;
 import com.fjut.jw.enrollment.EnrollmentStudentDto;
+import com.fjut.jw.grade.AdminModifyResultDto;
 import com.fjut.jw.grade.GradeRosterItemDto;
 import com.fjut.jw.grade.internal.domain.Grade;
+import com.fjut.jw.grade.internal.domain.GradeChangeLog;
 import com.fjut.jw.grade.internal.domain.GradeStatus;
+import com.fjut.jw.grade.internal.infrastructure.GradeChangeLogRepository;
 import com.fjut.jw.grade.internal.infrastructure.GradeRepository;
+import com.fjut.jw.grade.internal.web.dto.AdminModifyRequest;
 import com.fjut.jw.grade.internal.web.dto.BatchGradeRequest;
 import com.fjut.jw.grade.internal.web.dto.BatchGradeRequest.BatchGradeItem;
 import com.fjut.jw.shared.common.BusinessException;
@@ -54,15 +58,18 @@ public class GradeService {
     private final ObjectProvider<EnrollmentApi> enrollmentApiProvider;
     private final CourseApi courseApi;
     private final GradeRepository gradeRepository;
+    private final GradeChangeLogRepository gradeChangeLogRepository;
     private final GpaService gpaService;
 
     public GradeService(ObjectProvider<EnrollmentApi> enrollmentApiProvider,
                         CourseApi courseApi,
                         GradeRepository gradeRepository,
+                        GradeChangeLogRepository gradeChangeLogRepository,
                         GpaService gpaService) {
         this.enrollmentApiProvider = enrollmentApiProvider;
         this.courseApi = courseApi;
         this.gradeRepository = gradeRepository;
+        this.gradeChangeLogRepository = gradeChangeLogRepository;
         this.gpaService = gpaService;
     }
 
@@ -118,6 +125,48 @@ public class GradeService {
         return roster(courseId, user);
     }
 
+    /**
+     * 管理员修改已发布成绩(E-07,FR-GRD-02):原因必填(请求校验 ≥5 字),
+     * 服务端校验记录存在(6002)、已发布(6009)与乐观锁版本(6004),单事务完成:
+     * 重算绩点并更新成绩 → 写 grade_change_log 前后值 → 审计由控制器 @Audited 记录;
+     * 修改不改变选课记录,也不触发选课事件;recorded_by 保留最后一次教师录入人,recorded_at 更新。
+     */
+    @Transactional
+    public AdminModifyResultDto adminModify(Long gradeId, AdminModifyRequest request, CurrentUserDto user) {
+        Grade grade = gradeRepository.findById(gradeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.GRADE_RECORD_NOT_IN_COURSE,
+                        "成绩记录不存在: gradeId=" + gradeId));
+        if (grade.getPublishedAt() == null) {
+            throw new BusinessException(ErrorCode.GRADE_NOT_PUBLISHED);
+        }
+        LocalDateTime stored = grade.getUpdatedAt();
+        if (stored == null || !stored.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+                .equals(request.updatedAt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) {
+            throw new BusinessException(ErrorCode.GRADE_VERSION_CONFLICT);
+        }
+        String gradeIdLabel = String.valueOf(gradeId);
+        BigDecimal oldScore = grade.getScore();
+        BigDecimal newScore = checkScoreAndMutex(request.score(), request.status(), gradeIdLabel);
+        String newStatus = resolveStatusFor(newScore, request.status(), gradeIdLabel);
+        BigDecimal newPoint = gpaService.toPoint(newScore);
+
+        grade.setScore(newScore);
+        grade.setStatus(newStatus);
+        grade.setGradePoint(newPoint);
+        grade.setRecordedAt(LocalDateTime.now());
+        gradeRepository.save(grade);
+
+        GradeChangeLog changeLog = new GradeChangeLog();
+        changeLog.setGradeId(gradeId);
+        changeLog.setOldScore(oldScore);
+        changeLog.setNewScore(newScore);
+        changeLog.setReason(request.reason());
+        changeLog.setOperatorId(user.userId());
+        gradeChangeLogRepository.save(changeLog);
+
+        return new AdminModifyResultDto(gradeIdLabel, oldScore, newScore, newPoint);
+    }
+
     /** 课程归属校验:教师仅限本人课程;管理员放行 */
     private CourseBasicDto requireOwnedCourse(Long courseId, CurrentUserDto user) {
         CourseBasicDto course = courseApi.getBasic(courseId);
@@ -164,41 +213,49 @@ public class GradeService {
      * 版本校验:updatedAt 与库内 updated_at 不一致(6004),避免覆盖他人修改。
      */
     private BigDecimal resolveScore(BatchGradeItem item) {
-        String status = item.status();
-        if (item.score() != null) {
-            if (STATUS_ABSENT.equals(status) || STATUS_DEFERRED.equals(status)) {
-                throw new BusinessException(ErrorCode.PARAM_INVALID,
-                        "gradeId=" + item.gradeId() + " 不能同时提供成绩与" + status + "标记");
-            }
-            if (item.score().compareTo(MIN_SCORE) < 0 || item.score().compareTo(MAX_SCORE) > 0) {
-                throw new BusinessException(ErrorCode.GRADE_SCORE_OUT_OF_RANGE,
-                        "成绩必须在 0~100 之间: gradeId=" + item.gradeId());
-            }
-        }
         if (item.updatedAt() == null) {
             throw new BusinessException(ErrorCode.PARAM_INVALID,
                     "gradeId=" + item.gradeId() + " 缺少 updatedAt 版本");
         }
-        return item.score();
+        return checkScoreAndMutex(item.score(), item.status(), item.gradeId());
+    }
+
+    /** 成绩范围与"缺考/缓考标记互斥"校验,教师批量保存与管理员修改共用 */
+    private BigDecimal checkScoreAndMutex(BigDecimal score, String status, String gradeIdLabel) {
+        if (score != null) {
+            if (STATUS_ABSENT.equals(status) || STATUS_DEFERRED.equals(status)) {
+                throw new BusinessException(ErrorCode.PARAM_INVALID,
+                        "gradeId=" + gradeIdLabel + " 不能同时提供成绩与" + status + "标记");
+            }
+            if (score.compareTo(MIN_SCORE) < 0 || score.compareTo(MAX_SCORE) > 0) {
+                throw new BusinessException(ErrorCode.GRADE_SCORE_OUT_OF_RANGE,
+                        "成绩必须在 0~100 之间: gradeId=" + gradeIdLabel);
+            }
+        }
+        return score;
     }
 
     /**
      * 解析条目状态:缺考/缓考显式标记;提供 score 则已录入;非法标记拒绝;二者皆无视为参数错误。
      */
     private String resolveStatus(BatchGradeItem item, BigDecimal score) {
-        String status = item.status();
+        return resolveStatusFor(score, item.status(), item.gradeId());
+    }
+
+    /** 状态解析:缺考/缓考显式标记;提供 score 则已录入;非法标记拒绝;二者皆无视为参数错误 */
+    private String resolveStatusFor(BigDecimal score, String status, String gradeIdLabel) {
         if (STATUS_ABSENT.equals(status) || STATUS_DEFERRED.equals(status)) {
             return status;
         }
         if (status != null && !status.isBlank() && GradeStatus.fromLabel(status.trim()) == null) {
             throw new BusinessException(ErrorCode.PARAM_INVALID,
-                    "gradeId=" + item.gradeId() + " 状态标记非法: " + status);
+                    "gradeId=" + gradeIdLabel + " 状态标记非法: " + status);
         }
         if (score != null) {
             return STATUS_ENTERED;
         }
         throw new BusinessException(ErrorCode.PARAM_INVALID,
-                "gradeId=" + item.gradeId() + " 成绩或状态标记至少提供一项");
+                "gradeId=" + gradeIdLabel + " 成绩或状态标记至少提供一项");
     }
 
     /** 名单条目组装 */

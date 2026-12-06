@@ -1,11 +1,13 @@
 package com.fjut.jw.grade.internal.web;
 
 import com.fjut.jw.grade.AdminGradeItemDto;
+import com.fjut.jw.grade.AdminModifyResultDto;
 import com.fjut.jw.grade.GradeRosterItemDto;
 import com.fjut.jw.grade.MyGradesViewDto;
 import com.fjut.jw.grade.internal.application.GradePublishService;
 import com.fjut.jw.grade.internal.application.GradeQueryService;
 import com.fjut.jw.grade.internal.application.GradeService;
+import com.fjut.jw.grade.internal.web.dto.AdminModifyRequest;
 import com.fjut.jw.grade.internal.web.dto.BatchGradeRequest;
 import com.fjut.jw.shared.audit.Audited;
 import com.fjut.jw.shared.common.ApiResponse;
@@ -16,6 +18,7 @@ import com.fjut.jw.shared.security.Role;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -94,6 +97,20 @@ public class GradeController {
         gradePublishService.publish(courseId, user);
         List<GradeRosterItemDto> roster = gradeService.roster(courseId, user);
         return ApiResponse.ok(PageResult.of(roster, roster.size(), 1, Math.max(roster.size(), 1)));
+    }
+
+    /**
+     * 管理员修改已发布成绩(E-07,FR-GRD-02):原因必填(≥5 字),
+     * 单事务完成版本校验(6004)、已发布校验(6009)、绩点重算与 grade_change_log 留痕;
+     * 修改审计由 @Audited 记录。
+     */
+    @PatchMapping("/{gradeId}/admin-modify")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "GRADE_ADMIN_MODIFY", objectType = "GRADE", objectId = "#gradeId")
+    public ApiResponse<AdminModifyResultDto> adminModify(@PathVariable Long gradeId,
+                                                         @Valid @RequestBody AdminModifyRequest request) {
+        return ApiResponse.ok(gradeService.adminModify(
+                gradeId, request, currentUserService.requireRole(Role.ADMIN)));
     }
 
     /**
