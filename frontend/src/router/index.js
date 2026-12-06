@@ -10,7 +10,10 @@ import TeacherCourses from '../views/course/TeacherCourses.vue'
 import MyCoursesView from '../views/enrollment/MyCoursesView.vue'
 import AdminEnrollmentsView from '../views/enrollment/AdminEnrollmentsView.vue'
 import ProfileView from '../views/profile/ProfileView.vue'
-import PlaceholderView from '../views/PlaceholderView.vue'
+import TeacherGradeEntry from '../views/grade/TeacherGradeEntry.vue'
+import StudentGrades from '../views/grade/StudentGrades.vue'
+import AdminGradeQuery from '../views/grade/AdminGradeQuery.vue'
+import AdminGradeStatistics from '../views/grade/AdminGradeStatistics.vue'
 
 const routes = [
   {
@@ -62,8 +65,14 @@ const routes = [
       {
         path: 'admin/grades',
         name: 'admin-grades',
-        component: PlaceholderView,
+        component: AdminGradeQuery,
         meta: { title: '成绩管理', roles: ['ADMIN'], owner: 'E' },
+      },
+      {
+        path: 'admin/grade-statistics',
+        name: 'admin-grade-statistics',
+        component: AdminGradeStatistics,
+        meta: { title: '成绩统计', roles: ['ADMIN', 'TEACHER'], owner: 'E' },
       },
       {
         path: 'profile',
@@ -80,13 +89,13 @@ const routes = [
       {
         path: 'my-grades',
         name: 'my-grades',
-        component: PlaceholderView,
+        component: StudentGrades,
         meta: { title: '我的成绩', roles: ['STUDENT'], owner: 'E' },
       },
       {
         path: 'grade-input',
         name: 'grade-input',
-        component: PlaceholderView,
+        component: TeacherGradeEntry,
         meta: { title: '成绩录入', roles: ['TEACHER'], owner: 'E' },
       },
     ],

@@ -1,0 +1,139 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { listMyGrades, getMyGpa } from '../../api/grade'
+
+/**
+ * 我的成绩(E-10,FR-GRD-03/04):仅已发布成绩,学期筛选,绩点与平均学分绩点。
+ */
+const loading = ref(false)
+const items = ref([])
+const allSemesters = ref([])
+const semester = ref('')
+const summary = ref({ totalCredits: null, weightedPoint: null, averagePoint: null })
+const gpa = ref({ averageGpa: null, totalCredits: null, courseCount: 0 })
+
+const STATUS_COLORS = {
+  已录入: 'green',
+  缺考: 'orange',
+  缓考: 'blue',
+  待录入: 'default',
+}
+
+const columns = [
+  { title: '学期', dataIndex: 'semester', width: 120 },
+  { title: '课程编号', dataIndex: 'courseNo', width: 120 },
+  { title: '课程名称', dataIndex: 'courseName' },
+  { title: '学分', dataIndex: 'credits', width: 80 },
+  { title: '成绩', dataIndex: 'score', width: 90 },
+  { title: '绩点', dataIndex: 'gradePoint', width: 90 },
+  { title: '状态', dataIndex: 'status', width: 90 },
+]
+
+onMounted(async () => {
+  loading.value = true
+  try {
+    const data = await listMyGrades({ page: 1, size: 100 })
+    items.value = data.items || []
+    summary.value = data.summary || summary.value
+    allSemesters.value = [...new Set(items.value.map((item) => item.semester))].sort().reverse()
+    gpa.value = await getMyGpa().catch(() => gpa.value)
+  } catch {
+    // 错误提示由 axios 拦截器统一处理
+  } finally {
+    loading.value = false
+  }
+})
+
+const visibleItems = computed(() =>
+  semester.value ? items.value.filter((item) => item.semester === semester.value) : items.value,
+)
+
+function format(value) {
+  return value === null || value === undefined ? '-' : value
+}
+</script>
+
+<template>
+  <div>
+    <a-row :gutter="16" style="margin-bottom: 16px">
+      <a-col :span="8">
+        <a-card size="small">
+          <a-statistic
+            title="平均学分绩点"
+            :value="gpa.averageGpa ?? '-'"
+            :precision="gpa.averageGpa === null ? undefined : 2"
+            style="margin: 0"
+          />
+          <div class="stat-sub">参与绩点课程 {{ gpa.courseCount }} 门</div>
+        </a-card>
+      </a-col>
+      <a-col :span="8">
+        <a-card size="small">
+          <a-statistic title="总学分(参与绩点)" :value="format(summary.totalCredits)" style="margin: 0" />
+          <div class="stat-sub">课程学分绩点合计 {{ format(summary.weightedPoint) }}</div>
+        </a-card>
+      </a-col>
+      <a-col :span="8">
+        <a-card size="small">
+          <a-statistic title="已发布成绩" :value="items.length" style="margin: 0" />
+          <div class="stat-sub">缺考/缓考/未发布不参与绩点</div>
+        </a-card>
+      </a-col>
+    </a-row>
+
+    <div class="toolbar">
+      <a-select
+        v-model:value="semester"
+        style="width: 200px"
+        :options="[
+          { value: '', label: '全部学期' },
+          ...allSemesters.map((s) => ({ value: s, label: s })),
+        ]"
+        placeholder="学期筛选"
+      />
+      <span class="hint">仅展示已发布成绩;缺考/缓考不参与绩点计算</span>
+    </div>
+
+    <a-table
+      :columns="columns"
+      :data-source="visibleItems"
+      :loading="loading"
+      row-key="courseNo"
+      :pagination="{ pageSize: 10, showTotal: (total) => `共 ${total} 条` }"
+      size="middle"
+    >
+      <template #emptyText>暂无已发布成绩</template>
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.dataIndex === 'score'">
+          {{ record.score ?? '-' }}
+        </template>
+        <template v-else-if="column.dataIndex === 'gradePoint'">
+          {{ record.gradePoint ?? '-' }}
+        </template>
+        <template v-else-if="column.dataIndex === 'status'">
+          <a-tag :color="STATUS_COLORS[record.status] || 'default'">{{ record.status }}</a-tag>
+        </template>
+      </template>
+    </a-table>
+  </div>
+</template>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+  align-items: center;
+}
+
+.hint {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.stat-sub {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  margin-top: 4px;
+}
+</style>

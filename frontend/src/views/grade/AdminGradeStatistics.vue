@@ -1,0 +1,207 @@
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { SearchOutlined } from '@ant-design/icons-vue'
+import { message } from 'ant-design-vue'
+import { listCourses } from '../../api/course'
+import { getClassStatistics, getCourseStatistics } from '../../api/grade'
+
+/**
+ * 成绩统计(E-10,FR-GRD-04/E-09 页面):课程统计(平均/最高/最低/及格率)与分数段
+ * 图表(条形+表格,人数与占比同时展示,不单靠颜色区分)、班级统计(班级+学期)。
+ * 支持从成绩录入/管理查询页带 courseId/semester 跳转进入。
+ */
+const route = useRoute()
+
+const courses = ref([])
+const stats = ref(null)
+const statsLoading = ref(false)
+const form = reactive({
+  courseId: route.query.courseId ? String(route.query.courseId) : '',
+  semester: route.query.semester ? String(route.query.semester) : '2026-2027-1',
+  className: '网工2401',
+})
+const classStats = ref(null)
+const classLoading = ref(false)
+
+const RANGES = ['<60', '60-69', '70-79', '80-89', '90-100']
+
+const maxRatio = computed(() => {
+  if (!stats.value || !stats.value.distribution) {
+    return 1
+  }
+  return Math.max(...stats.value.distribution.map((bucket) => Number(bucket.ratio) || 0), 0.0001)
+})
+
+onMounted(async () => {
+  courses.value = await listCourses({ page: 1, size: 100 })
+    .then((data) => data.items || [])
+    .catch(() => [])
+  if (form.courseId) {
+    fetchCourseStats()
+  }
+  fetchClassStats()
+})
+
+async function fetchCourseStats() {
+  if (!form.courseId) {
+    message.warning('请先选择课程')
+    return
+  }
+  statsLoading.value = true
+  try {
+    stats.value = await getCourseStatistics(form.courseId)
+  } catch {
+    // 错误提示由 axios 拦截器统一处理
+  } finally {
+    statsLoading.value = false
+  }
+}
+
+async function fetchClassStats() {
+  if (!form.className.trim() || !form.semester.trim()) {
+    return
+  }
+  classLoading.value = true
+  try {
+    classStats.value = await getClassStatistics({
+      className: form.className.trim(),
+      semester: form.semester.trim(),
+    })
+  } catch {
+    // 错误提示由 axios 拦截器统一处理
+  } finally {
+    classLoading.value = false
+  }
+}
+
+function ratioPercent(ratio) {
+  return `${(Number(ratio) * 100).toFixed(1)}%`
+}
+
+function barWidth(ratio) {
+  return `${Math.max((Number(ratio) / Number(maxRatio.value)) * 100, 2)}%`
+}
+
+function format(value) {
+  return value === null || value === undefined ? '-' : value
+}
+</script>
+
+<template>
+  <div>
+    <a-card title="课程统计" size="small" style="margin-bottom: 16px">
+      <div class="toolbar">
+        <a-select
+          v-model:value="form.courseId"
+          show-search
+          option-filter-prop="label"
+          style="width: 340px"
+          placeholder="选择课程"
+          :options="courses.map((c) => ({ value: c.id, label: `${c.courseNo} ${c.name}(${c.semester})` }))"
+        />
+        <a-button type="primary" @click="fetchCourseStats">
+          <template #icon><SearchOutlined /></template>
+          查询
+        </a-button>
+      </div>
+
+      <a-spin :spinning="statsLoading">
+        <a-descriptions v-if="stats" :column="4" size="small" bordered>
+          <a-descriptions-item label="有分数记录">{{ stats.count }}</a-descriptions-item>
+          <a-descriptions-item label="平均分">{{ format(stats.avgScore) }}</a-descriptions-item>
+          <a-descriptions-item label="最高分">{{ format(stats.maxScore) }}</a-descriptions-item>
+          <a-descriptions-item label="最低分">{{ format(stats.minScore) }}</a-descriptions-item>
+          <a-descriptions-item label="及格率" :span="4">
+            {{ stats.passRate === null ? '-' : ratioPercent(stats.passRate) }}
+            <span class="hint">(缺考计入不及格,缓考不入分母)</span>
+          </a-descriptions-item>
+        </a-descriptions>
+
+        <template v-if="stats">
+          <div class="section-title">分数段分布(人数与占比)</div>
+          <div v-for="bucket in stats.distribution" :key="bucket.range" class="bar-row">
+            <span class="bar-label">{{ bucket.range }}</span>
+            <div class="bar-track">
+              <div class="bar-fill" :style="{ width: barWidth(bucket.ratio) }"></div>
+            </div>
+            <span class="bar-value">{{ bucket.count }} 人 / {{ ratioPercent(bucket.ratio) }}</span>
+          </div>
+        </template>
+      </a-spin>
+    </a-card>
+
+    <a-card title="班级统计" size="small">
+      <div class="toolbar">
+        <a-input v-model:value="form.className" placeholder="班级" style="width: 160px" />
+        <a-input v-model:value="form.semester" placeholder="学期" style="width: 160px" />
+        <a-button type="primary" :loading="classLoading" @click="fetchClassStats">
+          <template #icon><SearchOutlined /></template>
+          查询
+        </a-button>
+        <span class="hint">教师查询时仅统计本人课程范围内的成绩</span>
+      </div>
+      <a-descriptions v-if="classStats" :column="4" size="small" bordered>
+        <a-descriptions-item label="学生数">{{ classStats.studentCount }}</a-descriptions-item>
+        <a-descriptions-item label="平均分(按学生均值)">{{ format(classStats.avgScore) }}</a-descriptions-item>
+        <a-descriptions-item label="平均学分绩点">{{ format(classStats.avgGpa) }}</a-descriptions-item>
+        <a-descriptions-item label="及格率">
+          {{ ratioPercent(classStats.passRate) }}
+        </a-descriptions-item>
+      </a-descriptions>
+    </a-card>
+  </div>
+</template>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.section-title {
+  font-weight: 600;
+  margin: 16px 0 8px;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.bar-label {
+  width: 60px;
+  text-align: right;
+  font-family: monospace;
+}
+
+.bar-track {
+  flex: 1;
+  height: 16px;
+  background: #f0f2f5;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: #1677ff;
+  border-right: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+.bar-value {
+  width: 150px;
+  color: rgba(0, 0, 0, 0.65);
+  font-size: 12px;
+}
+
+.hint {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+</style>

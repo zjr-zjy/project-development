@@ -154,7 +154,8 @@ public class GradeQueryService {
             items.add(new AdminGradeItemDto(String.valueOf(grade.getId()),
                     student.studentNo(), student.name(), student.className(),
                     course.courseNo(), course.name(), course.credits(),
-                    grade.getScore(), grade.getGradePoint(), grade.getStatus(), grade.getPublishedAt()));
+                    grade.getScore(), grade.getGradePoint(), grade.getStatus(), grade.getPublishedAt(),
+                    course.semester(), grade.getUpdatedAt()));
         }
         items.sort(Comparator
                 .comparing(AdminGradeItemDto::publishedAt,

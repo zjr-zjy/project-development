@@ -1,0 +1,59 @@
+import request from '../utils/request'
+
+/**
+ * 成绩接口封装(E-10,角色 E)。
+ * 教师:名单/批量保存/发布;学生:本人成绩与绩点;管理员:组合查询/修改/导出;教师与管理员:统计。
+ */
+export function listGradeRoster(courseId, params) {
+  return request.get(`/grades/course/${courseId}`, { params })
+}
+
+export function saveGradesBatch(courseId, items) {
+  return request.put(`/grades/course/${courseId}/batch`, { items })
+}
+
+export function publishGrades(courseId) {
+  return request.post(`/grades/course/${courseId}/publish`)
+}
+
+export function listMyGrades(params) {
+  return request.get('/grades/my', { params })
+}
+
+export function getMyGpa() {
+  return request.get('/grades/my/gpa')
+}
+
+export function adminQueryGrades(params) {
+  return request.get('/grades', { params })
+}
+
+export function adminModifyGrade(gradeId, payload) {
+  return request.patch(`/grades/${gradeId}/admin-modify`, payload)
+}
+
+export function getCourseStatistics(courseId) {
+  return request.get(`/grades/statistics/course/${courseId}`)
+}
+
+export function getClassStatistics(params) {
+  return request.get('/grades/statistics/class', { params })
+}
+
+/**
+ * 成绩单导出(仅管理员):blob 下载,UTF-8 BOM 由后端生成,便于 Excel 直接打开。
+ */
+export async function exportGradesCsv(courseId, courseNo) {
+  const response = await request.get(`/grades/course/${courseId}/export`, {
+    responseType: 'blob',
+  })
+  const blob = new Blob([response], { type: 'text/csv;charset=utf-8' })
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `成绩单-${courseNo || courseId}.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  window.URL.revokeObjectURL(url)
+}
