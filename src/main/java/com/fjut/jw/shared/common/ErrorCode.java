@@ -55,6 +55,7 @@ public enum ErrorCode {
     GRADE_PUBLISHED_IMMUTABLE(6005, "成绩已发布,教师不可修改", HttpStatus.OK),
     GRADE_ENROLLMENT_INACTIVE(6006, "选课已失效,不能录入成绩", HttpStatus.OK),
     GRADE_BATCH_TOO_LARGE(6007, "单次批量保存不能超过 100 条", HttpStatus.OK),
+    GRADE_ENTRY_PERIOD_NOT_OPEN(6008, "当前不在成绩录入期内或录入期未配置", HttpStatus.OK),
 
     // 9xxx 通用
     PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),

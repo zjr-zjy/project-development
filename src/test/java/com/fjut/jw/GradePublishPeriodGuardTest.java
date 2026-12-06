@@ -1,0 +1,144 @@
+package com.fjut.jw;
+
+import com.fjut.jw.course.internal.repository.CourseRepository;
+import com.fjut.jw.shared.internal.model.UserAccount;
+import com.fjut.jw.shared.internal.repository.UserAccountRepository;
+import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.teacher.internal.repository.TeacherRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * E-05 录入期 fail-closed 守护(默认上下文未配置 jw.grade.entry-periods):
+ * 学期未配置录入期时发布被拒绝(6008),提示缺少配置,不得默认放行。
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+class GradePublishPeriodGuardTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private CourseRepository courseRepository;
+
+    @Autowired
+    private TeacherRepository teacherRepository;
+
+    @Autowired
+    private UserAccountRepository accountRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private final List<Long> courseIds = new ArrayList<>();
+    private final List<String> teacherNos = new ArrayList<>();
+    private final List<String> usernames = new ArrayList<>();
+
+    private MockHttpSession adminSession;
+    private MockHttpSession teacherSession;
+    private long courseId;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        courseIds.clear();
+        teacherNos.clear();
+        usernames.clear();
+        createAccount("admin_e05g", "Passw0rd", Role.ADMIN);
+        adminSession = login("admin_e05g", "Passw0rd");
+        long teacherId = createTeacher("T2026943", "守护赵老师");
+        teacherSession = login("T2026943", "026943");
+        courseId = createCourse("GE9103", teacherId);
+    }
+
+    @AfterEach
+    void cleanup() {
+        courseIds.forEach(courseRepository::deleteById);
+        teacherNos.forEach(no -> teacherRepository.findAll().stream()
+                .filter(t -> t.getTeacherNo().equals(no))
+                .forEach(teacherRepository::delete));
+        usernames.forEach(username ->
+                accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
+        accountRepository.findByUsername("admin_e05g").ifPresent(accountRepository::delete);
+    }
+
+    @Test
+    void publish_withoutEntryPeriodConfig_rejected6008() throws Exception {
+        mockMvc.perform(post("/api/grades/course/" + courseId + "/publish")
+                        .session(teacherSession)
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(6008));
+    }
+
+    private void createAccount(String username, String password, Role role) {
+        UserAccount account = new UserAccount();
+        account.setUsername(username);
+        account.setPasswordHash(passwordEncoder.encode(password));
+        account.setRole(role);
+        account.setStatus(1);
+        accountRepository.save(account);
+        usernames.add(username);
+    }
+
+    private long createTeacher(String teacherNo, String name) throws Exception {
+        teacherNos.add(teacherNo);
+        MvcResult result = mockMvc.perform(post("/api/teachers")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        usernames.add(teacherNo);
+        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+    }
+
+    private long createCourse(String courseNo, long teacherId) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/courses")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"courseNo\":\"" + courseNo + "\",\"name\":\"录入期守护课程\",\"credits\":3.0"
+                                + ",\"hours\":48,\"category\":\"必修\",\"semester\":\"2026-2027-1\""
+                                + ",\"capacity\":60,\"teacherId\":" + teacherId + ",\"description\":\"\"}")
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        courseIds.add(id);
+        return id;
+    }
+
+    private MockHttpSession login(String username, String password) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}")
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        return (MockHttpSession) result.getRequest().getSession(false);
+    }
+}
