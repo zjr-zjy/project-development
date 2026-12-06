@@ -5,6 +5,7 @@ import com.fjut.jw.course.CourseBasicDto;
 import com.fjut.jw.enrollment.EnrollmentStudentDto;
 import com.fjut.jw.grade.AdminGradeItemDto;
 import com.fjut.jw.grade.GradeRosterItemDto;
+import com.fjut.jw.grade.GpaOverviewDto;
 import com.fjut.jw.grade.GpaSummaryDto;
 import com.fjut.jw.grade.MyGradeItemDto;
 import com.fjut.jw.grade.MyGradesViewDto;
@@ -60,17 +61,45 @@ public class GradeQueryService {
      * summary 基于"全部已发布成绩"而非当前页,学分绩点口径见 GpaSummaryDto。
      */
     public MyGradesViewDto myGrades(long studentId, String semester, int page, int size) {
+        List<MyGradeItemDto> items = publishedItems(studentId, semester);
+        GpaSummaryDto summary = buildSummary(items);
+        List<MyGradeItemDto> pageItems = paginate(items, page, size);
+        return new MyGradesViewDto(pageItems, items.size(), page, size, summary);
+    }
+
+    /**
+     * 学生在校绩点总览(E-08,GET /api/grades/my/gpa):
+     * 与 /my 的 summary 同口径 —— 仅"已发布且已录入(有分数)"的课程参与,
+     * 平均学分绩点 = Σ(绩点×学分) ÷ Σ学分,分母不含未参与绩点的课程。
+     */
+    public GpaOverviewDto myGpaOverview(long studentId) {
+        List<MyGradeItemDto> participating = publishedItems(studentId, null).stream()
+                .filter(item -> STATUS_ENTERED.equals(item.status()) && item.score() != null)
+                .toList();
+        BigDecimal totalCredits = participating.stream()
+                .map(MyGradeItemDto::credits)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(1, RoundingMode.HALF_UP);
+        BigDecimal weighted = participating.stream()
+                .map(item -> item.gradePoint().multiply(item.credits()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal average = totalCredits.compareTo(BigDecimal.ZERO) == 0
+                ? null
+                : weighted.divide(totalCredits, 2, RoundingMode.HALF_UP);
+        return new GpaOverviewDto(average, totalCredits, participating.size());
+    }
+
+    /** 学生已发布成绩条目(学期可选过滤),按课程主键排序;绩点汇总与在校总览共用 */
+    private List<MyGradeItemDto> publishedItems(long studentId, String semester) {
         List<Grade> publishedAll = gradeRepository.findByStudentId(studentId).stream()
                 .filter(grade -> grade.getPublishedAt() != null)
                 .toList();
         Map<Long, CourseBasicDto> courses = loadCourses(
                 publishedAll.stream().map(Grade::getCourseId).collect(Collectors.toSet()));
-        List<Grade> published = publishedAll.stream()
+        return publishedAll.stream()
                 .filter(grade -> semester == null || semester.isBlank()
                         || courses.get(grade.getCourseId()).semester().equals(semester.trim()))
-                .toList();
-
-        List<MyGradeItemDto> items = published.stream()
                 .sorted(Comparator.comparing(Grade::getCourseId))
                 .map(grade -> {
                     CourseBasicDto course = courses.get(grade.getCourseId());
@@ -78,10 +107,6 @@ public class GradeQueryService {
                             grade.getScore(), grade.getGradePoint(), grade.getStatus(), course.semester());
                 })
                 .toList();
-
-        GpaSummaryDto summary = buildSummary(items);
-        List<MyGradeItemDto> pageItems = paginate(items, page, size);
-        return new MyGradesViewDto(pageItems, items.size(), page, size, summary);
     }
 
     /**

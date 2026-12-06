@@ -3,6 +3,7 @@ package com.fjut.jw.grade.internal.web;
 import com.fjut.jw.grade.AdminGradeItemDto;
 import com.fjut.jw.grade.AdminModifyResultDto;
 import com.fjut.jw.grade.GradeRosterItemDto;
+import com.fjut.jw.grade.GpaOverviewDto;
 import com.fjut.jw.grade.MyGradesViewDto;
 import com.fjut.jw.grade.internal.application.GradePublishService;
 import com.fjut.jw.grade.internal.application.GradeQueryService;
@@ -125,6 +126,17 @@ public class GradeController {
             @RequestParam(defaultValue = "10") int size) {
         CurrentUserDto user = currentUserService.requireRole(Role.STUDENT);
         return ApiResponse.ok(gradeQueryService.myGrades(user.refId(), semester, page, size));
+    }
+
+    /**
+     * 学生在校绩点总览(E-08):平均学分绩点 = Σ(绩点×学分) ÷ Σ学分,
+     * 仅统计参与绩点的课程(已发布且已录入有分数);缺考/缓考/待录入/未发布不计入。
+     */
+    @GetMapping("/my/gpa")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ApiResponse<GpaOverviewDto> myGpa() {
+        CurrentUserDto user = currentUserService.requireRole(Role.STUDENT);
+        return ApiResponse.ok(gradeQueryService.myGpaOverview(user.refId()));
     }
 
     /**
