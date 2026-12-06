@@ -73,8 +73,11 @@ class GradeEventConsumeTest {
 
     @AfterEach
     void cleanup() {
-        // 先清成绩(测试专用 enrollment_id 段),再清被引用的选课/课程/学生
+        // 先清成绩(测试专用 enrollment_id 段 + 对账用例落在真实选课 ID 上的成绩),再清被引用的选课/课程/学生
         jdbcTemplate.update("DELETE FROM grade WHERE enrollment_id >= ?", TEST_ID_BASE);
+        if (!enrollmentIds.isEmpty()) {
+            gradeRepository.findByEnrollmentIdIn(enrollmentIds).forEach(gradeRepository::delete);
+        }
         enrollmentIds.forEach(enrollmentRepository::deleteById);
         courseIds.forEach(courseRepository::deleteById);
         studentIds.forEach(studentRepository::deleteById);

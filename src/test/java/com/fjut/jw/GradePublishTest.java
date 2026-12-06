@@ -137,7 +137,7 @@ class GradePublishTest {
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.length()").value(3));
+                .andExpect(jsonPath("$.data.items.length()").value(3));
 
         Grade afterEntered = gradeRepository.findById(entered.getId()).orElseThrow();
         assertThat(afterEntered.getPublishedAt()).isNotNull();

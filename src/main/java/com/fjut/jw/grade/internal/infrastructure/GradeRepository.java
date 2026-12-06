@@ -21,4 +21,13 @@ public interface GradeRepository extends JpaRepository<Grade, Long> {
 
     /** 批量查询选课记录对应的成绩,对账时避免逐条查询造成 N+1 */
     List<Grade> findByEnrollmentIdIn(Collection<Long> enrollmentIds);
+
+    /** 学生全部成绩记录,本人成绩查询(E-06) */
+    List<Grade> findByStudentId(Long studentId);
+
+    /** 课程全部成绩记录,管理员按课程查询(E-06) */
+    List<Grade> findByCourseId(Long courseId);
+
+    /** 按状态查询,管理员过滤(E-06) */
+    List<Grade> findByStatus(String status);
 }

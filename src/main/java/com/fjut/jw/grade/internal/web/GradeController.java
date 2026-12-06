@@ -1,11 +1,16 @@
 package com.fjut.jw.grade.internal.web;
 
+import com.fjut.jw.grade.AdminGradeItemDto;
 import com.fjut.jw.grade.GradeRosterItemDto;
+import com.fjut.jw.grade.MyGradesViewDto;
 import com.fjut.jw.grade.internal.application.GradePublishService;
+import com.fjut.jw.grade.internal.application.GradeQueryService;
 import com.fjut.jw.grade.internal.application.GradeService;
 import com.fjut.jw.grade.internal.web.dto.BatchGradeRequest;
 import com.fjut.jw.shared.audit.Audited;
 import com.fjut.jw.shared.common.ApiResponse;
+import com.fjut.jw.shared.common.PageResult;
+import com.fjut.jw.shared.security.CurrentUserDto;
 import com.fjut.jw.shared.security.CurrentUserService;
 import com.fjut.jw.shared.security.Role;
 import jakarta.validation.Valid;
@@ -16,15 +21,18 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 /**
- * 成绩名单、批量保存与发布接口(角色 E)。
- * 名单(E-04):教师限本人课程,管理员不限;批量保存(E-04):仅教师;
- * 发布(E-05):仅教师,校验录入期(6008)与名单完整性(6003),写入 published_at 并记审计;
- * 已发布成绩教师只读(6005);学生本人成绩与管理员查询(E-06)、已发布修改留痕(E-07)后续节点交付。
+ * 成绩查询与录入发布接口(角色 E)。
+ * E-04:名单(教师限本人课程/管理员不限,keyword+分页)、批量保存(仅教师);
+ * E-05:发布(仅教师,录入期 6008 与完整性 6003 校验,@Audited 审计);
+ * E-06:学生本人已发布成绩 /my(仅已发布,含绩点汇总)、管理员组合查询 /grades(@Audited 审计);
+ * 学生本人成绩端点数据权限由会话确定;已发布成绩教师只读(6005);管理员修改留痕(E-07)、
+ * /my/gpa 与统计(E-08/E-09)后续节点交付。
  */
 @RestController
 @RequestMapping("/api/grades")
@@ -32,47 +40,92 @@ public class GradeController {
 
     private final GradeService gradeService;
     private final GradePublishService gradePublishService;
+    private final GradeQueryService gradeQueryService;
     private final CurrentUserService currentUserService;
 
     public GradeController(GradeService gradeService,
                            GradePublishService gradePublishService,
+                           GradeQueryService gradeQueryService,
                            CurrentUserService currentUserService) {
         this.gradeService = gradeService;
         this.gradePublishService = gradePublishService;
+        this.gradeQueryService = gradeQueryService;
         this.currentUserService = currentUserService;
     }
 
     /**
-     * 课程成绩名单:有效选课名单左连接成绩记录,按学号排序,updatedAt 供乐观锁回传。
+     * 课程成绩名单(E-04/E-06):有效选课名单左连接成绩,按学号排序;
+     * keyword 按学号/姓名模糊过滤,分页返回。updatedAt 供乐观锁回传。
      */
     @GetMapping("/course/{courseId}")
     @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
-    public ApiResponse<List<GradeRosterItemDto>> roster(@PathVariable Long courseId) {
-        return ApiResponse.ok(gradeService.roster(courseId, currentUserService.currentUser()));
+    public ApiResponse<PageResult<GradeRosterItemDto>> roster(
+            @PathVariable Long courseId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ApiResponse.ok(gradeQueryService.rosterPage(
+                courseId, currentUserService.currentUser(), keyword, page, size));
     }
 
     /**
-     * 批量保存成绩:逐条校验(归属/已发布/选课有效/范围/版本)后单事务提交,
-     * 任一条失败整批回滚;成功返回最新名单供前端刷新。
+     * 批量保存成绩(E-04):逐条校验(归属/已发布/选课有效/范围/版本)后单事务提交,
+     * 任一条失败整批回滚;成功返回最新名单。
      */
     @PutMapping("/course/{courseId}/batch")
     @PreAuthorize("hasRole('TEACHER')")
-    public ApiResponse<List<GradeRosterItemDto>> batchSave(@PathVariable Long courseId,
-                                                           @Valid @RequestBody BatchGradeRequest request) {
-        return ApiResponse.ok(gradeService.batchSave(
-                courseId, request, currentUserService.requireRole(Role.TEACHER)));
+    public ApiResponse<PageResult<GradeRosterItemDto>> batchSave(
+            @PathVariable Long courseId,
+            @Valid @RequestBody BatchGradeRequest request) {
+        CurrentUserDto user = currentUserService.requireRole(Role.TEACHER);
+        List<GradeRosterItemDto> roster = gradeService.batchSave(courseId, request, user);
+        return ApiResponse.ok(PageResult.of(roster, roster.size(), 1, Math.max(roster.size(), 1)));
     }
 
     /**
-     * 发布课程成绩(FR-GRD-01/E-05):无请求体;服务端校验课程归属、录入期与名单完整性,
+     * 发布课程成绩(E-05):无请求体;校验课程归属、录入期与名单完整性,
      * 批量写入 published_at(状态保留原值);发布审计由 @Audited 记录。
      */
     @PostMapping("/course/{courseId}/publish")
     @PreAuthorize("hasRole('TEACHER')")
     @Audited(action = "GRADE_PUBLISH", objectType = "COURSE", objectId = "#courseId")
-    public ApiResponse<List<GradeRosterItemDto>> publish(@PathVariable Long courseId) {
-        var user = currentUserService.requireRole(Role.TEACHER);
+    public ApiResponse<PageResult<GradeRosterItemDto>> publish(@PathVariable Long courseId) {
+        CurrentUserDto user = currentUserService.requireRole(Role.TEACHER);
         gradePublishService.publish(courseId, user);
-        return ApiResponse.ok(gradeService.roster(courseId, user));
+        List<GradeRosterItemDto> roster = gradeService.roster(courseId, user);
+        return ApiResponse.ok(PageResult.of(roster, roster.size(), 1, Math.max(roster.size(), 1)));
+    }
+
+    /**
+     * 学生本人成绩(E-06):仅已发布(published_at 非空),学期可选过滤;
+     * summary 为全部已发布成绩的绩点汇总(缺考/缓考不参与)。
+     */
+    @GetMapping("/my")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ApiResponse<MyGradesViewDto> my(
+            @RequestParam(required = false) String semester,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        CurrentUserDto user = currentUserService.requireRole(Role.STUDENT);
+        return ApiResponse.ok(gradeQueryService.myGrades(user.refId(), semester, page, size));
+    }
+
+    /**
+     * 管理员成绩组合查询(E-06):班级/课程/学期/关键字(学号、姓名)/状态过滤,
+     * 数据权限仅管理员;每次查询写入审计(@Audited)。
+     */
+    @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "GRADE_ADMIN_QUERY", objectType = "GRADE")
+    public ApiResponse<PageResult<AdminGradeItemDto>> admin(
+            @RequestParam(required = false) String className,
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) String semester,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ApiResponse.ok(gradeQueryService.adminGrades(
+                className, courseId, semester, keyword, status, page, size));
     }
 }

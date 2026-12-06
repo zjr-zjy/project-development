@@ -141,7 +141,7 @@ class GradeBatchSaveTest {
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.length()").value(2));
+                .andExpect(jsonPath("$.data.items.length()").value(2));
 
         Grade saved1 = gradeRepository.findById(g1.getId()).orElseThrow();
         assertThat(saved1.getScore()).isEqualByComparingTo("88.5");
@@ -289,7 +289,7 @@ class GradeBatchSaveTest {
         mockMvc.perform(get("/api/grades/course/" + courseId).session(teacherSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.length()").value(2));
+                .andExpect(jsonPath("$.data.items.length()").value(2));
 
         // 其他教师:名单 403
         long otherTeacherId = createTeacher("T2026932", "成绩李老师");
