@@ -47,6 +47,15 @@ public enum ErrorCode {
     ENROLL_DUPLICATED(5004, "已选过该课程", HttpStatus.OK),
     ENROLL_CONFLICT_RETRY(5008, "操作繁忙,请稍后重试", HttpStatus.OK),
 
+    // 6xxx 成绩(E 维护)
+    GRADE_SCORE_OUT_OF_RANGE(6001, "成绩必须在 0~100 之间", HttpStatus.OK),
+    GRADE_RECORD_NOT_IN_COURSE(6002, "成绩记录不存在或不属于该课程", HttpStatus.OK),
+    GRADE_PUBLISH_INCOMPLETE(6003, "存在未录入成绩的学生,不能发布", HttpStatus.OK),
+    GRADE_VERSION_CONFLICT(6004, "数据已被他人修改,请刷新后重试", HttpStatus.OK),
+    GRADE_PUBLISHED_IMMUTABLE(6005, "成绩已发布,教师不可修改", HttpStatus.OK),
+    GRADE_ENROLLMENT_INACTIVE(6006, "选课已失效,不能录入成绩", HttpStatus.OK),
+    GRADE_BATCH_TOO_LARGE(6007, "单次批量保存不能超过 100 条", HttpStatus.OK),
+
     // 9xxx 通用
     PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),
     SYSTEM_ERROR(9001, "系统异常,请稍后再试", HttpStatus.INTERNAL_SERVER_ERROR);
