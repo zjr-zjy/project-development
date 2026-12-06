@@ -1,0 +1,9 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "enrollmentId": "8801",
+    "status": "已选",
+    "remaining": 26
+  }
+}

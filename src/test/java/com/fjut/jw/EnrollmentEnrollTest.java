@@ -3,6 +3,7 @@ package com.fjut.jw;
 import com.fjut.jw.course.internal.repository.CourseRepository;
 import com.fjut.jw.enrollment.internal.model.Enrollment;
 import com.fjut.jw.enrollment.internal.repository.EnrollmentRepository;
+import com.fjut.jw.enrollment.internal.repository.EnrollmentEventRepository;
 import com.fjut.jw.shared.internal.model.UserAccount;
 import com.fjut.jw.shared.internal.repository.UserAccountRepository;
 import com.fjut.jw.shared.security.Role;
@@ -45,6 +46,9 @@ class EnrollmentEnrollTest {
     private EnrollmentRepository enrollmentRepository;
 
     @Autowired
+    private EnrollmentEventRepository eventRepository;
+
+    @Autowired
     private CourseRepository courseRepository;
 
     @Autowired
@@ -82,8 +86,9 @@ class EnrollmentEnrollTest {
 
     @AfterEach
     void cleanup() {
-        // 先清理选课记录,再清理被引用的主数据(表间无数据库外键,顺序仅为可读性)
+        // 先清理选课记录与事件行,再清理被引用的主数据(表间无数据库外键,顺序仅为可读性)
         enrollmentRepository.deleteAll();
+        eventRepository.deleteAll();
         createdCourseIds.forEach(courseRepository::deleteById);
         createdStudentIds.forEach(studentRepository::deleteById);
         createdTeacherNos.forEach(no -> teacherRepository.findAll().stream()

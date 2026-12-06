@@ -5,9 +5,11 @@ import com.fjut.jw.course.CourseEnrollmentDto;
 import com.fjut.jw.enrollment.internal.domain.EnrollmentStatus;
 import com.fjut.jw.enrollment.internal.model.Enrollment;
 import com.fjut.jw.enrollment.internal.repository.EnrollmentRepository;
+import com.fjut.jw.enrollment.internal.web.dto.DropResultDto;
 import com.fjut.jw.enrollment.internal.web.dto.EnrollResultDto;
 import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
+import com.fjut.jw.shared.ports.GradeStatusPort;
 import com.fjut.jw.shared.security.CurrentUserDto;
 import com.fjut.jw.shared.security.CurrentUserService;
 import com.fjut.jw.shared.security.Role;
@@ -42,17 +44,23 @@ public class EnrollmentService {
     private final CourseApi courseApi;
     private final CurrentUserService currentUserService;
     private final EntityManager entityManager;
+    private final GradeStatusPort gradeStatusPort;
+    private final EnrollmentEventService eventService;
 
     public EnrollmentService(EnrollmentRepository repository,
                              StudentApi studentApi,
                              CourseApi courseApi,
                              CurrentUserService currentUserService,
-                             EntityManager entityManager) {
+                             EntityManager entityManager,
+                             GradeStatusPort gradeStatusPort,
+                             EnrollmentEventService eventService) {
         this.repository = repository;
         this.studentApi = studentApi;
         this.courseApi = courseApi;
         this.currentUserService = currentUserService;
         this.entityManager = entityManager;
+        this.gradeStatusPort = gradeStatusPort;
+        this.eventService = eventService;
     }
 
     /**
@@ -105,18 +113,18 @@ public class EnrollmentService {
         LocalDateTime now = LocalDateTime.now();
         try {
             if (existing.isPresent()) {
-                Enrollment reused = existing.get();
-                reused.setStatus(EnrollmentStatus.ENROLLED.label());
-                reused.setEnrollTime(now);
-                reused.setDropTime(null);
-                return buildResult(repository.save(reused), course);
+                Enrollment saved = flipExistingToEnrolled(existing.get().getId(), now);
+                eventService.append(saved);
+                return buildResult(saved, course);
             }
             Enrollment enrollment = new Enrollment();
             enrollment.setStudentId(studentId);
             enrollment.setCourseId(courseId);
             enrollment.setStatus(EnrollmentStatus.ENROLLED.label());
             enrollment.setEnrollTime(now);
-            return buildResult(repository.saveAndFlush(enrollment), course);
+            Enrollment saved = repository.saveAndFlush(enrollment);
+            eventService.append(saved);
+            return buildResult(saved, course);
         } catch (DataIntegrityViolationException conflict) {
             // 清空持久化上下文:失败的插入仍挂在会话里,重查的自动 flush 会再次抛出同一异常
             entityManager.clear();
@@ -129,11 +137,33 @@ public class EnrollmentService {
                 throw new BusinessException(ErrorCode.ENROLL_DUPLICATED);
             }
             // 已退:重试一次复用更新
-            concurrent.setStatus(EnrollmentStatus.ENROLLED.label());
-            concurrent.setEnrollTime(now);
-            concurrent.setDropTime(null);
-            return buildResult(repository.save(concurrent), course);
+            Enrollment saved = flipExistingToEnrolled(concurrent.getId(), now);
+            eventService.append(saved);
+            return buildResult(saved, course);
         }
+    }
+
+    /**
+     * 复用更新(D-08 并发防护):仅当记录仍为"已退"时条件翻转为"已选"。
+     * 并发窗口下另一事务已复用(受影响 0 行)时重查:已选返回 5004(本事务回滚释放已占名额),
+     * 仍为已退则重试一次,仍未翻转返回 5008;清空持久化上下文避免提交时旧实体值覆盖条件更新。
+     */
+    private Enrollment flipExistingToEnrolled(Long enrollmentId, LocalDateTime now) {
+        int flipped = repository.flipStatus(enrollmentId,
+                EnrollmentStatus.ENROLLED.label(), now, EnrollmentStatus.DROPPED.label());
+        if (flipped == 0) {
+            Enrollment current = repository.findById(enrollmentId).orElse(null);
+            if (current != null && EnrollmentStatus.ENROLLED.label().equals(current.getStatus())) {
+                throw new BusinessException(ErrorCode.ENROLL_DUPLICATED);
+            }
+            flipped = repository.flipStatus(enrollmentId,
+                    EnrollmentStatus.ENROLLED.label(), now, EnrollmentStatus.DROPPED.label());
+            if (flipped == 0) {
+                throw new BusinessException(ErrorCode.ENROLL_CONFLICT_RETRY);
+            }
+        }
+        entityManager.clear();
+        return repository.findById(enrollmentId).orElseThrow();
     }
 
     /**
@@ -145,5 +175,56 @@ public class EnrollmentService {
         return new EnrollResultDto(String.valueOf(enrollment.getId()),
                 enrollment.getStatus(),
                 courseBeforeEnroll.remaining() - 1);
+    }
+
+    /**
+     * 退课(FR-ENR-03,分工 D 6.2),校验顺序固定:
+     * (1)记录存在、属于当前学生且状态为"已选",否则 5007;
+     * (2)退课窗口:退课截止不晚于选课截止,课程已截止/已结课/停用即窗口关闭,返回 5005;
+     * (3)成绩状态经 shared 的 GradeStatusPort 校验(fail-closed):已录入/缺考/缓考/已发布返回 5006,
+     *    端口调用异常同样按不可退课处理,不得默认放行;
+     * (4)同一事务内将记录置为"已退"、写入退课时间并调用 releaseSeat 释放名额;
+     *    释放异常时整体回滚,避免出现"已退但名额未释放"的半成品数据。
+     * 已退记录保留,重新选课时由 enroll 复用恢复为"已选",不新增行。
+     */
+    @Transactional
+    public DropResultDto drop(Long enrollmentId) {
+        CurrentUserDto user = currentUserService.requireRole(Role.STUDENT);
+        Long studentId = user.refId();
+
+        // (1) 记录归属与状态校验:仅本人的"已选"记录可退
+        Enrollment record = repository.findById(enrollmentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ENROLL_RECORD_NOT_FOUND));
+        if (!studentId.equals(record.getStudentId())
+                || !EnrollmentStatus.ENROLLED.label().equals(record.getStatus())) {
+            throw new BusinessException(ErrorCode.ENROLL_RECORD_NOT_FOUND);
+        }
+
+        // (2) 退课窗口校验:课程须仍处于"开放选课"
+        CourseEnrollmentDto course = courseApi.getForEnrollment(record.getCourseId());
+        if (!COURSE_STATUS_OPEN.equals(course.status())) {
+            throw new BusinessException(ErrorCode.ENROLL_DROP_WINDOW_CLOSED);
+        }
+
+        // (3) 成绩状态校验(fail-closed):端口异常按不可退课处理
+        boolean gradeLocked;
+        try {
+            gradeLocked = gradeStatusPort.hasEnteredOrPublished(studentId, record.getCourseId());
+        } catch (Exception portFailure) {
+            throw new BusinessException(ErrorCode.ENROLL_GRADE_LOCKED, "成绩状态校验不可用,暂不可退课");
+        }
+        if (gradeLocked) {
+            throw new BusinessException(ErrorCode.ENROLL_GRADE_LOCKED);
+        }
+
+        // (4) 同一事务:置为已退 + 记录退课时间 + 释放名额
+        record.setStatus(EnrollmentStatus.DROPPED.label());
+        record.setDropTime(LocalDateTime.now());
+        repository.save(record);
+        if (!courseApi.releaseSeat(record.getCourseId())) {
+            // 计数为 0 而记录仍为"已选"属于计数异常,回滚保护数据一致
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "名额释放异常,请稍后重试");
+        }
+        return new DropResultDto(String.valueOf(record.getId()), true, course.remaining() + 1);
     }
 }

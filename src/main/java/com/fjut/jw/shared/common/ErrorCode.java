@@ -45,6 +45,9 @@ public enum ErrorCode {
     ENROLL_CAPACITY_FULL(5002, "课程余量不足", HttpStatus.OK),
     ENROLL_COURSE_NOT_OPEN(5003, "课程不在开放选课状态", HttpStatus.OK),
     ENROLL_DUPLICATED(5004, "已选过该课程", HttpStatus.OK),
+    ENROLL_DROP_WINDOW_CLOSED(5005, "退课窗口已关闭", HttpStatus.OK),
+    ENROLL_GRADE_LOCKED(5006, "成绩已录入或已发布,不可退课", HttpStatus.OK),
+    ENROLL_RECORD_NOT_FOUND(5007, "选课记录不存在或不属于当前学生", HttpStatus.OK),
     ENROLL_CONFLICT_RETRY(5008, "操作繁忙,请稍后重试", HttpStatus.OK),
 
     // 6xxx 成绩(E 维护)
