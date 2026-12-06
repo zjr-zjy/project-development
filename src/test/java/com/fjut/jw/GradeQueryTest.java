@@ -183,6 +183,25 @@ class GradeQueryTest {
     }
 
     @Test
+    void my_gpaOverview_matchesParticipatingCoursesOnly() throws Exception {
+        // s1:两门参与(88.5→3.85×3.0 + 70→2.00×3.0) → 平均 2.93,学分合计 6.0,课程数 2
+        mockMvc.perform(get("/api/grades/my/gpa").session(student1Session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.averageGpa").value(2.93))
+                .andExpect(jsonPath("$.data.totalCredits").value(6.0))
+                .andExpect(jsonPath("$.data.courseCount").value(2));
+
+        // s2:仅缺考已发布 → 无参与课程,averageGpa 为 null
+        mockMvc.perform(get("/api/grades/my/gpa").session(student2Session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.averageGpa").doesNotExist())
+                .andExpect(jsonPath("$.data.totalCredits").value(0.0))
+                .andExpect(jsonPath("$.data.courseCount").value(0));
+    }
+
+    @Test
     void admin_queryFilters_andAuditWritten() throws Exception {
         // 全量 4 条
         mockMvc.perform(get("/api/grades").session(adminSession))
