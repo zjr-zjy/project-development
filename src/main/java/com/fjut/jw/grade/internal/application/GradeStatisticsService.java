@@ -1,0 +1,293 @@
+package com.fjut.jw.grade.internal.application;
+
+import com.fjut.jw.course.CourseApi;
+import com.fjut.jw.course.CourseBasicDto;
+import com.fjut.jw.enrollment.EnrollmentApi;
+import com.fjut.jw.enrollment.EnrollmentStudentDto;
+import com.fjut.jw.grade.ClassStatisticsDto;
+import com.fjut.jw.grade.CourseStatisticsDto;
+import com.fjut.jw.grade.CourseStatisticsDto.DistributionBucket;
+import com.fjut.jw.grade.internal.domain.Grade;
+import com.fjut.jw.grade.internal.infrastructure.GradeRepository;
+import com.fjut.jw.shared.common.BusinessException;
+import com.fjut.jw.shared.common.ErrorCode;
+import com.fjut.jw.shared.security.CurrentUserDto;
+import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.student.StudentApi;
+import com.fjut.jw.student.StudentBasicDto;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * 成绩统计(角色 E,E-09):课程统计与分数段、班级统计、成绩单导出。
+ * 口径(任务书 6.5 + 注意事项,与名单一致):
+ * (1) 课程统计以有效选课名单为基准,已退学生的成绩不参与;
+ * (2) 分数类统计仅计"已录入且有分数"的记录(含未发布,便于教师发布前查看);
+ * (3) 及格率分母 = 有分数记录数 + 缺考数(首期缺考计入不及格),缓考不计入分母;
+ * (4) 分数段仅统计有分数记录:<60、60-69、70-79、80-89、90-100;
+ * (5) 班级统计经 StudentApi/CourseApi 内存组合,不跨模块 JOIN;教师仅限本人课程;
+ * (6) 导出仅管理员,记录审计,导出字段不含手机号/邮箱等敏感信息。
+ */
+@Service
+public class GradeStatisticsService {
+
+    private static final String STATUS_ENTERED = "已录入";
+    private static final String STATUS_ABSENT = "缺考";
+    private static final String STATUS_DEFERRED = "缓考";
+    private static final BigDecimal PASS_LINE = new BigDecimal("60");
+    private static final int SCALE_RATE = 4;
+    private static final int SCALE_SCORE = 2;
+
+    private final ObjectProvider<EnrollmentApi> enrollmentApiProvider;
+    private final CourseApi courseApi;
+    private final StudentApi studentApi;
+    private final GradeRepository gradeRepository;
+
+    public GradeStatisticsService(ObjectProvider<EnrollmentApi> enrollmentApiProvider,
+                                  CourseApi courseApi,
+                                  StudentApi studentApi,
+                                  GradeRepository gradeRepository) {
+        this.enrollmentApiProvider = enrollmentApiProvider;
+        this.courseApi = courseApi;
+        this.studentApi = studentApi;
+        this.gradeRepository = gradeRepository;
+    }
+
+    /** 课程统计:名单为基准,已退不参与;教师仅限本人课程,管理员不限 */
+    public CourseStatisticsDto courseStatistics(Long courseId, CurrentUserDto user) {
+        CourseBasicDto course = courseApi.getBasic(courseId);
+        if (user.role() == Role.TEACHER && !course.teacherId().equals(user.refId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        Set<Long> activeEnrollmentIds = requireEnrollmentApi().listActiveStudents(courseId).stream()
+                .map(EnrollmentStudentDto::enrollmentId)
+                .collect(Collectors.toSet());
+        List<Grade> grades = gradeRepository.findByCourseId(courseId).stream()
+                .filter(grade -> activeEnrollmentIds.contains(grade.getEnrollmentId()))
+                .toList();
+        return buildCourseStatistics(grades);
+    }
+
+    /** 班级统计:班级 + 学期过滤 + 选课有效性过滤(名单一致),教师仅限本人课程;每名学生一票取均值 */
+    public ClassStatisticsDto classStatistics(String className, String semester, CurrentUserDto user) {
+        EnrollmentApi enrollmentApi = requireEnrollmentApi();
+        Map<Long, StudentBasicDto> students = loadStudents(
+                gradeRepository.findAll().stream().map(Grade::getStudentId).collect(Collectors.toSet()));
+        Map<Long, CourseBasicDto> courses = loadCourses(
+                gradeRepository.findAll().stream().map(Grade::getCourseId).collect(Collectors.toSet()));
+
+        // 选课有效性按(学生,课程)对缓存,避免重复调用名单接口
+        Map<String, Boolean> activeCache = new LinkedHashMap<>();
+        Map<Long, List<Grade>> byStudent = new LinkedHashMap<>();
+        for (Grade grade : gradeRepository.findAll()) {
+            StudentBasicDto student = students.get(grade.getStudentId());
+            CourseBasicDto course = courses.get(grade.getCourseId());
+            if (student == null || course == null
+                    || !className.trim().equals(student.className())
+                    || !semester.trim().equals(course.semester())) {
+                continue;
+            }
+            if (user.role() == Role.TEACHER && !course.teacherId().equals(user.refId())) {
+                continue;
+            }
+            // 统计口径与名单一致:选课已失效(如已退)的成绩不参与
+            boolean active = activeCache.computeIfAbsent(
+                    grade.getStudentId() + ":" + grade.getCourseId(),
+                    key -> enrollmentApi.isActive(grade.getStudentId(), grade.getCourseId()));
+            if (!active) {
+                continue;
+            }
+            byStudent.computeIfAbsent(grade.getStudentId(), key -> new ArrayList<>()).add(grade);
+        }
+
+        int studentCount = byStudent.size();
+        List<BigDecimal> studentAvgScores = new ArrayList<>();
+        List<BigDecimal> studentGpas = new ArrayList<>();
+        int pass = 0;
+        int fail = 0;
+        for (List<Grade> grades : byStudent.values()) {
+            List<BigDecimal> scores = scoresOf(grades);
+            if (!scores.isEmpty()) {
+                studentAvgScores.add(average(scores));
+            }
+            BigDecimal gpa = perStudentGpa(grades, courses);
+            if (gpa != null) {
+                studentGpas.add(gpa);
+            }
+            for (Grade grade : grades) {
+                if (isScored(grade)) {
+                    if (grade.getScore().compareTo(PASS_LINE) >= 0) {
+                        pass++;
+                    } else {
+                        fail++;
+                    }
+                } else if (STATUS_ABSENT.equals(grade.getStatus())) {
+                    fail++;
+                }
+            }
+        }
+        BigDecimal avgScore = studentAvgScores.isEmpty()
+                ? null : average(studentAvgScores).setScale(SCALE_SCORE, RoundingMode.HALF_UP);
+        BigDecimal avgGpa = studentGpas.isEmpty()
+                ? null : average(studentGpas).setScale(SCALE_SCORE, RoundingMode.HALF_UP);
+        int denominator = pass + fail;
+        BigDecimal passRate = denominator == 0
+                ? BigDecimal.ZERO.setScale(SCALE_RATE, RoundingMode.HALF_UP)
+                : BigDecimal.valueOf(pass).divide(BigDecimal.valueOf(denominator), SCALE_RATE, RoundingMode.HALF_UP);
+        return new ClassStatisticsDto(studentCount, avgScore, avgGpa, passRate);
+    }
+
+    /**
+     * 成绩单导出(E-09,仅管理员):名单左连接成绩,按学号排序,CSV(UTF-8 带 BOM,便于 Excel 打开);
+     * 字段:学号、姓名、班级、成绩、绩点、状态(不含手机号/邮箱等敏感字段)。
+     */
+    public byte[] exportCourseCsv(Long courseId, CurrentUserDto user) {
+        CourseBasicDto course = courseApi.getBasic(courseId);
+        if (user.role() == Role.TEACHER && !course.teacherId().equals(user.refId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        List<EnrollmentStudentDto> students = requireEnrollmentApi().listActiveStudents(courseId);
+        Map<Long, Grade> grades = gradeRepository
+                .findByEnrollmentIdIn(students.stream().map(EnrollmentStudentDto::enrollmentId).toList())
+                .stream()
+                .collect(Collectors.toMap(Grade::getEnrollmentId, Function.identity()));
+
+        StringBuilder csv = new StringBuilder();
+        csv.append('\uFEFF');
+        csv.append("学号,姓名,班级,成绩,绩点,状态\r\n");
+        students.stream()
+                .sorted(Comparator.comparing(EnrollmentStudentDto::studentNo))
+                .forEach(student -> {
+                    Grade grade = grades.get(student.enrollmentId());
+                    BigDecimal score = grade == null ? null : grade.getScore();
+                    BigDecimal point = grade == null ? null : grade.getGradePoint();
+                    String status = grade == null ? "待录入" : grade.getStatus();
+                    csv.append(csvField(student.studentNo())).append(',')
+                            .append(csvField(student.studentName())).append(',')
+                            .append(csvField(student.className())).append(',')
+                            .append(score == null ? "" : score.toPlainString()).append(',')
+                            .append(point == null ? "" : point.toPlainString()).append(',')
+                            .append(csvField(status)).append("\r\n");
+                });
+        return csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private CourseStatisticsDto buildCourseStatistics(List<Grade> grades) {
+        List<BigDecimal> scores = scoresOf(grades);
+        long absent = grades.stream().filter(g -> STATUS_ABSENT.equals(g.getStatus())).count();
+        int scoredCount = scores.size();
+        int pass = (int) scores.stream().filter(score -> score.compareTo(PASS_LINE) >= 0).count();
+        BigDecimal avgScore = scores.isEmpty()
+                ? null : average(scores).setScale(SCALE_SCORE, RoundingMode.HALF_UP);
+        BigDecimal maxScore = scores.stream().max(BigDecimal::compareTo).orElse(null);
+        BigDecimal minScore = scores.stream().min(BigDecimal::compareTo).orElse(null);
+        int denominator = scoredCount + (int) absent;
+        BigDecimal passRate = denominator == 0
+                ? BigDecimal.ZERO.setScale(SCALE_RATE, RoundingMode.HALF_UP)
+                : BigDecimal.valueOf(pass).divide(BigDecimal.valueOf(denominator), SCALE_RATE, RoundingMode.HALF_UP);
+
+        String[] ranges = {"<60", "60-69", "70-79", "80-89", "90-100"};
+        List<DistributionBucket> distribution = new ArrayList<>();
+        for (String range : ranges) {
+            int bucketCount = countBucket(scores, range);
+            BigDecimal ratio = scoredCount == 0
+                    ? BigDecimal.ZERO.setScale(SCALE_RATE, RoundingMode.HALF_UP)
+                    : BigDecimal.valueOf(bucketCount).divide(BigDecimal.valueOf(scoredCount), SCALE_RATE, RoundingMode.HALF_UP);
+            distribution.add(new DistributionBucket(range, bucketCount, ratio));
+        }
+        return new CourseStatisticsDto(scoredCount, avgScore, maxScore, minScore, passRate, distribution);
+    }
+
+    private int countBucket(List<BigDecimal> scores, String range) {
+        return (int) scores.stream().filter(score -> inBucket(score, range)).count();
+    }
+
+    private boolean inBucket(BigDecimal score, String range) {
+        return switch (range) {
+            case "<60" -> score.compareTo(PASS_LINE) < 0;
+            case "60-69" -> score.compareTo(PASS_LINE) >= 0 && score.compareTo(new BigDecimal("70")) < 0;
+            case "70-79" -> score.compareTo(new BigDecimal("70")) >= 0 && score.compareTo(new BigDecimal("80")) < 0;
+            case "80-89" -> score.compareTo(new BigDecimal("80")) >= 0 && score.compareTo(new BigDecimal("90")) < 0;
+            case "90-100" -> score.compareTo(new BigDecimal("90")) >= 0;
+            default -> false;
+        };
+    }
+
+    /** 单个学生的平均学分绩点(参与绩点口径),无参与课程返回 null */
+    private BigDecimal perStudentGpa(List<Grade> grades, Map<Long, CourseBasicDto> courses) {
+        BigDecimal weighted = BigDecimal.ZERO;
+        BigDecimal credits = BigDecimal.ZERO;
+        for (Grade grade : grades) {
+            boolean participating = grade.getPublishedAt() != null
+                    && STATUS_ENTERED.equals(grade.getStatus())
+                    && grade.getScore() != null
+                    && grade.getGradePoint() != null;
+            if (!participating) {
+                continue;
+            }
+            CourseBasicDto course = courses.get(grade.getCourseId());
+            weighted = weighted.add(grade.getGradePoint().multiply(course.credits()));
+            credits = credits.add(course.credits());
+        }
+        if (credits.compareTo(BigDecimal.ZERO) == 0) {
+            return null;
+        }
+        return weighted.divide(credits, 2, RoundingMode.HALF_UP);
+    }
+
+    private List<BigDecimal> scoresOf(List<Grade> grades) {
+        return grades.stream()
+                .filter(this::isScored)
+                .map(Grade::getScore)
+                .toList();
+    }
+
+    private boolean isScored(Grade grade) {
+        return STATUS_ENTERED.equals(grade.getStatus()) && grade.getScore() != null;
+    }
+
+    private BigDecimal average(List<BigDecimal> values) {
+        BigDecimal sum = values.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return sum.divide(BigDecimal.valueOf(values.size()), SCALE_SCORE, RoundingMode.HALF_UP);
+    }
+
+    /** CSV 字段转义:包含逗号/引号/换行时用双引号包裹 */
+    private String csvField(String value) {
+        if (value == null) {
+            return "";
+        }
+        if (value.contains(",") || value.contains("\"") || value.contains("\r") || value.contains("\n")) {
+            return '"' + value.replace("\"", "\"\"") + '"';
+        }
+        return value;
+    }
+
+    private Map<Long, CourseBasicDto> loadCourses(Set<Long> courseIds) {
+        return courseIds.stream().distinct()
+                .collect(Collectors.toMap(Function.identity(), courseApi::getBasic));
+    }
+
+    private Map<Long, StudentBasicDto> loadStudents(Set<Long> studentIds) {
+        return studentIds.stream().distinct()
+                .collect(Collectors.toMap(Function.identity(), studentApi::getBasic));
+    }
+
+    private EnrollmentApi requireEnrollmentApi() {
+        EnrollmentApi enrollmentApi = enrollmentApiProvider.getIfAvailable();
+        if (enrollmentApi == null) {
+            throw new IllegalStateException("EnrollmentApi 实现尚未交付(D-05),成绩统计暂不可用");
+        }
+        return enrollmentApi;
+    }
+}

@@ -2,12 +2,15 @@ package com.fjut.jw.grade.internal.web;
 
 import com.fjut.jw.grade.AdminGradeItemDto;
 import com.fjut.jw.grade.AdminModifyResultDto;
+import com.fjut.jw.grade.ClassStatisticsDto;
+import com.fjut.jw.grade.CourseStatisticsDto;
 import com.fjut.jw.grade.GradeRosterItemDto;
 import com.fjut.jw.grade.GpaOverviewDto;
 import com.fjut.jw.grade.MyGradesViewDto;
 import com.fjut.jw.grade.internal.application.GradePublishService;
 import com.fjut.jw.grade.internal.application.GradeQueryService;
 import com.fjut.jw.grade.internal.application.GradeService;
+import com.fjut.jw.grade.internal.application.GradeStatisticsService;
 import com.fjut.jw.grade.internal.web.dto.AdminModifyRequest;
 import com.fjut.jw.grade.internal.web.dto.BatchGradeRequest;
 import com.fjut.jw.shared.audit.Audited;
@@ -45,15 +48,18 @@ public class GradeController {
     private final GradeService gradeService;
     private final GradePublishService gradePublishService;
     private final GradeQueryService gradeQueryService;
+    private final GradeStatisticsService gradeStatisticsService;
     private final CurrentUserService currentUserService;
 
     public GradeController(GradeService gradeService,
                            GradePublishService gradePublishService,
                            GradeQueryService gradeQueryService,
+                           GradeStatisticsService gradeStatisticsService,
                            CurrentUserService currentUserService) {
         this.gradeService = gradeService;
         this.gradePublishService = gradePublishService;
         this.gradeQueryService = gradeQueryService;
+        this.gradeStatisticsService = gradeStatisticsService;
         this.currentUserService = currentUserService;
     }
 
@@ -112,6 +118,46 @@ public class GradeController {
                                                          @Valid @RequestBody AdminModifyRequest request) {
         return ApiResponse.ok(gradeService.adminModify(
                 gradeId, request, currentUserService.requireRole(Role.ADMIN)));
+    }
+
+    /**
+     * 课程成绩统计(E-09):平均分/最高分/最低分/及格率/分数段;
+     * 口径与名单一致(已退不参与),教师仅限本人课程,管理员不限。
+     */
+    @GetMapping("/statistics/course/{courseId}")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<CourseStatisticsDto> courseStatistics(@PathVariable Long courseId) {
+        return ApiResponse.ok(gradeStatisticsService.courseStatistics(
+                courseId, currentUserService.currentUser()));
+    }
+
+    /**
+     * 班级成绩统计(E-09):班级+学期必填,按学生汇总(平均分均值/平均学分绩点均值/及格率);
+     * 教师仅限本人课程范围。
+     */
+    @GetMapping("/statistics/class")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<ClassStatisticsDto> classStatistics(
+            @RequestParam String className,
+            @RequestParam String semester) {
+        return ApiResponse.ok(gradeStatisticsService.classStatistics(
+                className, semester, currentUserService.currentUser()));
+    }
+
+    /**
+     * 成绩单导出(E-09,FR-GRD-03):仅管理员,CSV 文件流(学号/姓名/班级/成绩/绩点/状态),
+     * UTF-8 带 BOM 便于 Excel 打开;导出审计由 @Audited 记录。
+     */
+    @GetMapping("/course/{courseId}/export")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "GRADE_EXPORT", objectType = "COURSE", objectId = "#courseId")
+    public org.springframework.http.ResponseEntity<byte[]> exportCourse(@PathVariable Long courseId) {
+        byte[] csv = gradeStatisticsService.exportCourseCsv(
+                courseId, currentUserService.requireRole(Role.ADMIN));
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=grades-course-" + courseId + ".csv")
+                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(csv);
     }
 
     /**
