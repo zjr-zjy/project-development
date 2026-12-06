@@ -1,0 +1,33 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "items": [
+      {
+        "enrollmentId": "8801",
+        "courseId": "1024",
+        "courseNo": "CS101",
+        "name": "计算机网络",
+        "credits": 3.5,
+        "teacherName": "王老师",
+        "semester": "2026-2027-1",
+        "enrollTime": "2026-12-06 10:30:00",
+        "status": "已选"
+      },
+      {
+        "enrollmentId": "8802",
+        "courseId": "1025",
+        "courseNo": "CS103",
+        "name": "操作系统",
+        "credits": 4.0,
+        "teacherName": "李老师",
+        "semester": "2026-2027-1",
+        "enrollTime": "2026-12-06 10:32:11",
+        "status": "已选"
+      }
+    ],
+    "total": 2,
+    "page": 1,
+    "size": 10
+  }
+}

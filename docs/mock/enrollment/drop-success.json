@@ -1,0 +1,9 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "enrollmentId": "8801",
+    "released": true,
+    "remaining": 27
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "items": [
+      {
+        "enrollmentId": "8801",
+        "studentId": "201",
+        "studentNo": "3248921121",
+        "studentName": "张三",
+        "className": "网工2401",
+        "enrollTime": "2026-12-06 10:30:00"
+      },
+      {
+        "enrollmentId": "8803",
+        "studentId": "202",
+        "studentNo": "3248921205",
+        "studentName": "李四",
+        "className": "网工2402",
+        "enrollTime": "2026-12-06 10:41:07"
+      }
+    ],
+    "total": 2,
+    "page": 1,
+    "size": 10
+  }
+}
