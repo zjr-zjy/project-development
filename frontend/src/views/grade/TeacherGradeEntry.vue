@@ -201,15 +201,24 @@ async function saveDraft() {
       status: edit.status || undefined,
       updatedAt: edit.updatedAt,
     }))
-    // 单次不超过 100 条,超出自动分批顺序提交
+    // 单次不超过 100 条,超出自动分批顺序提交;每批成功即移除草稿,失败后仅重试剩余部分
     for (let start = 0; start < items.length; start += 100) {
-      await saveGradesBatch(courseId.value, items.slice(start, start + 100))
+      const batch = items.slice(start, start + 100)
+      await saveGradesBatch(courseId.value, batch)
+      batch.forEach((item) => edits.delete(item.gradeId))
     }
     edits.clear()
     message.success('草稿已保存')
     fetchRoster()
   } catch {
-    // 失败整批回滚,提示由拦截器给出
+    // 失败整批回滚,提示由拦截器给出;刷新名单恢复最新 updatedAt 并对齐剩余草稿,重试不再报 6004
+    await fetchRoster()
+    rows.value.forEach((row) => {
+      const edit = edits.get(row.gradeId)
+      if (edit) {
+        edit.updatedAt = row.updatedAt
+      }
+    })
   } finally {
     saving.value = false
   }

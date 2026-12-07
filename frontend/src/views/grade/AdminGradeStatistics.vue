@@ -18,8 +18,9 @@ const stats = ref(null)
 const statsLoading = ref(false)
 const form = reactive({
   courseId: route.query.courseId ? String(route.query.courseId) : '',
-  semester: route.query.semester ? String(route.query.semester) : '2026-2027-1',
-  className: '网工2401',
+  // 班级/学期由用户输入,不硬编码具体班级(避免演示环境数据误导);带 semester 跳转时自动回填
+  semester: route.query.semester ? String(route.query.semester) : '',
+  className: '',
 })
 const classStats = ref(null)
 const classLoading = ref(false)

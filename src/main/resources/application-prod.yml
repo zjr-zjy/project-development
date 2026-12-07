@@ -32,3 +32,19 @@ logging:
       max-history: 30
   level:
     com.fjut.jw: info
+
+# 成绩模块配置(角色 E,M1 审查修复):录入期与绩点规则,dev 环境保持未配置以维持 fail-closed 测试口径。
+# 录入期:按学期全局配置,开学前由管理员按校历补录具体日期;未配置/非法/不在期内的学期发布按 fail-closed 拒绝(6008)。
+# 以下日期为示例值,部署时必须核对修改。
+jw:
+  grade:
+    entry-periods:
+      "[2026-2027-1]":
+        start: "2026-12-07 00:00:00"
+        end: "2027-01-10 23:59:59"
+    gpa-rule:
+      # 默认与需求报告一致:绩点 = (成绩 - 50) ÷ 10,及格线 60,上限 4.00;按学校正式规定调整
+      pass-line: 60
+      subtract-base: 50
+      divide-by: 10
+      max-point: 4.00

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { listMyGrades, getMyGpa } from '../../api/grade'
 
 /**
@@ -29,20 +29,29 @@ const columns = [
   { title: '状态', dataIndex: 'status', width: 90 },
 ]
 
-onMounted(async () => {
+async function load() {
   loading.value = true
   try {
-    const data = await listMyGrades({ page: 1, size: 100 })
+    // 学期筛选走服务端过滤(/my 支持 semester 参数),避免全量超过单页上限时本地筛选丢数据
+    const data = await listMyGrades({ page: 1, size: 100, semester: semester.value || undefined })
     items.value = data.items || []
     summary.value = data.summary || summary.value
-    allSemesters.value = [...new Set(items.value.map((item) => item.semester))].sort().reverse()
-    gpa.value = await getMyGpa().catch(() => gpa.value)
+    if (!semester.value) {
+      allSemesters.value = [...new Set(items.value.map((item) => item.semester))].sort().reverse()
+    }
   } catch {
     // 错误提示由 axios 拦截器统一处理
   } finally {
     loading.value = false
   }
+}
+
+onMounted(async () => {
+  await load()
+  gpa.value = await getMyGpa().catch(() => gpa.value)
 })
+
+watch(semester, load)
 
 const visibleItems = computed(() =>
   semester.value ? items.value.filter((item) => item.semester === semester.value) : items.value,
@@ -98,7 +107,7 @@ function format(value) {
       :columns="columns"
       :data-source="visibleItems"
       :loading="loading"
-      row-key="courseNo"
+      :row-key="(record) => record.semester + '@' + record.courseNo"
       :pagination="{ pageSize: 10, showTotal: (total) => `共 ${total} 条` }"
       size="middle"
     >

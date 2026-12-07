@@ -10,6 +10,7 @@ param(
   [string]$Time = "02:00",
   [string]$BackupScript = "C:\jw\backup\backup.ps1",
   [string]$BackupRoot = "C:\jw\backup",
+  [string]$DbUser = "jw",             # 数据库账号,透传给 backup.ps1;SYSTEM 计划任务环境无 DB_USERNAME 环境变量,必须显式传入
   [Parameter(Mandatory = $true)]
   [string]$OffsiteRoot                # 异地目录(另一块盘/网络路径),NFR-R-05 必填
 )
@@ -41,7 +42,7 @@ if (-not (Test-Path $PasswordFile)) {
 }
 
 # 2. 注册计划任务(SYSTEM 账户,无交互依赖)
-$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $BackupScript -DbName jw_prod -BackupRoot $BackupRoot -OffsiteRoot $OffsiteRoot -PasswordFile $PasswordFile"
+$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $BackupScript -DbName jw_prod -DbUser $DbUser -BackupRoot $BackupRoot -OffsiteRoot $OffsiteRoot -PasswordFile $PasswordFile"
 schtasks /Create /F /TN $TaskName /SC DAILY /ST $Time /RU SYSTEM /TR "$tr"
 if ($LASTEXITCODE -ne 0) { throw "schtasks 注册失败,退出码 $LASTEXITCODE" }
 

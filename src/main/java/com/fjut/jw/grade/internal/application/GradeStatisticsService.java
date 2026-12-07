@@ -82,15 +82,17 @@ public class GradeStatisticsService {
     /** 班级统计:班级 + 学期过滤 + 选课有效性过滤(名单一致),教师仅限本人课程;每名学生一票取均值 */
     public ClassStatisticsDto classStatistics(String className, String semester, CurrentUserDto user) {
         EnrollmentApi enrollmentApi = requireEnrollmentApi();
+        // 单次查询全表后复用,避免三次 findAll 全表扫描(L10 审查修复)
+        List<Grade> allGrades = gradeRepository.findAll();
         Map<Long, StudentBasicDto> students = loadStudents(
-                gradeRepository.findAll().stream().map(Grade::getStudentId).collect(Collectors.toSet()));
+                allGrades.stream().map(Grade::getStudentId).collect(Collectors.toSet()));
         Map<Long, CourseBasicDto> courses = loadCourses(
-                gradeRepository.findAll().stream().map(Grade::getCourseId).collect(Collectors.toSet()));
+                allGrades.stream().map(Grade::getCourseId).collect(Collectors.toSet()));
 
         // 选课有效性按(学生,课程)对缓存,避免重复调用名单接口
         Map<String, Boolean> activeCache = new LinkedHashMap<>();
         Map<Long, List<Grade>> byStudent = new LinkedHashMap<>();
-        for (Grade grade : gradeRepository.findAll()) {
+        for (Grade grade : allGrades) {
             StudentBasicDto student = students.get(grade.getStudentId());
             CourseBasicDto course = courses.get(grade.getCourseId());
             if (student == null || course == null
