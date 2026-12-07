@@ -94,6 +94,9 @@ class GradeQueryTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        // 本类按学号/姓名/班级全量组合查询成绩表,先清扫可能遗留的孤儿 grade 行(成绩必须挂在选课上)
+        jdbcTemplate.update(
+                "DELETE g FROM grade g LEFT JOIN enrollment e ON g.enrollment_id = e.id WHERE e.id IS NULL");
         gradeEnrollmentIds.clear();
         courseIds.clear();
         studentIds.clear();

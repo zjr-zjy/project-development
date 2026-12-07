@@ -216,6 +216,11 @@ class EnrollmentEventTest {
         MockHttpSession student = createAndLoginStudent("3248929303", "事件丙");
         enroll(student, courseId);
 
+        // LE-01 集成修复(监听器 REQUIRES_NEW)后,真实链路会在选课后同步创建待录入成绩;
+        // 本用例需模拟"成绩记录缺失"场景,显式删除该成绩行,使对账条件(GradeStatusPort 返回 null)成立
+        jdbcTemplate.update("DELETE FROM grade WHERE enrollment_id = ?",
+                createdEnrollmentIds.get(createdEnrollmentIds.size() - 1));
+
         int rowsBefore = eventRepository.findAll().size();
 
         // 成绩记录缺失(GradeStatusPort 返回 null):对账补发一条事件

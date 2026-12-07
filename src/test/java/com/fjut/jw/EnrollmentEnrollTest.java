@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -63,6 +64,9 @@ class EnrollmentEnrollTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     private final List<Long> createdCourseIds = new ArrayList<>();
     private final List<Long> createdStudentIds = new ArrayList<>();
     private final List<Long> createdEnrollmentIds = new ArrayList<>();
@@ -86,7 +90,9 @@ class EnrollmentEnrollTest {
 
     @AfterEach
     void cleanup() {
-        // 先清理选课记录与事件行,再清理被引用的主数据(表间无数据库外键,顺序仅为可读性)
+        // 先清理选课记录与事件行,再清理被引用的主数据(表间无数据库外键,顺序仅为可读性);
+        // LE-01 集成修复后真实选课链路会同步创建待录入成绩行,成绩清理需覆盖全部测试选课
+        jdbcTemplate.update("DELETE g FROM grade g JOIN enrollment e ON g.enrollment_id = e.id");
         enrollmentRepository.deleteAll();
         eventRepository.deleteAll();
         createdCourseIds.forEach(courseRepository::deleteById);

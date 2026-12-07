@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -43,6 +44,9 @@ class EnrollmentConcurrencyTest {
 
     @Autowired
     private EnrollmentService enrollmentService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private EnrollmentRepository enrollmentRepository;
@@ -74,6 +78,8 @@ class EnrollmentConcurrencyTest {
 
     @AfterEach
     void cleanup() {
+        // LE-01 集成修复后真实选课链路会同步创建待录入成绩行,成绩清理需覆盖全部测试选课
+        jdbcTemplate.update("DELETE g FROM grade g JOIN enrollment e ON g.enrollment_id = e.id");
         enrollmentRepository.deleteAll();
         createdCourseIds.forEach(courseRepository::deleteById);
         createdStudentIds.forEach(studentRepository::deleteById);

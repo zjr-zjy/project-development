@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -30,12 +31,15 @@ public class GradeEventListener {
 
     /**
      * 消费选课成功事件,幂等初始化待录入成绩。
-     * E-03 为预开发,联调口径待 D-06 完成后确认:投递方式(异步包装由 D 负责)、重试参数(1/5/15/30 分钟)。
+     * REQUIRES_NEW:D-06 在选课事务提交后(afterCommit)同步投递,此时尚处旧事务清理阶段,
+     * REQUIRED 会加入已提交的旧上下文导致插入不落库(LE-01 集成测试发现),
+     * 必须开启独立事务才能保证待录入成绩即时创建;失败向上抛出,由 D 的退避重试重新投递。
+     * E-03 联调口径:投递方式(异步包装由 D 负责)、重试参数(1/5/15/30 分钟)。
      *
      * @param event 选课成功事件(eventId/enrollmentId/studentId/courseId/occurredAt)
      */
     @EventListener
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onEnrollmentSucceeded(EnrollmentSucceededEvent event) {
         if (event == null || event.enrollmentId() == null
                 || event.studentId() == null || event.courseId() == null) {
