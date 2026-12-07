@@ -1,0 +1,24 @@
+# /etc/systemd/system/jw.service(LE-02,角色 E)
+# 后端守护单元:进程异常退出 5 秒内自动拉起、随机器启动(NFR-R-02)。
+# 安装:复制到 /etc/systemd/system/jw.service 后执行
+#   sudo systemctl daemon-reload && sudo systemctl enable --now jw
+[Unit]
+Description=JW School Management Backend (Spring Boot)
+After=network.target mysql.service
+Wants=mysql.service
+
+[Service]
+Type=simple
+User=jw
+WorkingDirectory=/opt/jw
+Environment=SPRING_PROFILES_ACTIVE=prod
+Environment=DB_URL=jdbc:mysql://127.0.0.1:3306/jw_prod?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+# DB_USERNAME / DB_PASSWORD 存放于独立环境文件(chmod 600,不提交明文密码)
+EnvironmentFile=-/opt/jw/jw.env
+ExecStart=/usr/bin/java -Xms256m -Xmx1024m -jar /opt/jw/jw.jar
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
