@@ -1,7 +1,7 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'
-import { changeCourseStatus, recountCourse, updateCourse } from '../../api/course'
+import { changeCourseStatus, getCourse, recountCourse, updateCourse } from '../../api/course'
 import { listTeacherOptions } from '../../api/teacher'
 
 const props = defineProps({
@@ -27,20 +27,35 @@ const STATUS_HINT = {
 }
 
 const teacherOptions = ref([])
+// latest:打开弹窗时从详情接口拉取的最新数据,保存时以其为基准,避免列表旧值覆盖他人改动(L6 审查修复)
+const latest = ref(null)
 const capacity = ref(60)
 const teacherId = ref(undefined)
 const savingCapacity = ref(false)
 const recounting = ref(false)
 
+// 展示与状态矩阵以最新数据为准,详情拉取失败时回退列表行数据
+const view = computed(() => latest.value || props.course || {})
+
 watch(
   () => props.open,
-  (open) => {
+  async (open) => {
     if (!open || !props.course) return
-    capacity.value = props.course.capacity
-    teacherId.value = props.course.teacherId
+    await refreshLatest()
     loadTeachers()
   },
 )
+
+async function refreshLatest() {
+  try {
+    // 以服务端最新详情回填,列表数据仅作为兜底
+    latest.value = await getCourse(props.course.id)
+  } catch {
+    latest.value = { ...props.course }
+  }
+  capacity.value = latest.value.capacity
+  teacherId.value = latest.value.teacherId
+}
 
 async function loadTeachers() {
   try {
@@ -57,14 +72,15 @@ async function loadTeachers() {
 async function saveCapacity() {
   savingCapacity.value = true
   try {
+    // 全字段 PUT 以服务端最新详情为基准,仅落本次修改的容量与教师,不覆盖他人改动
     await updateCourse(props.course.id, {
-      name: props.course.name,
-      credits: Number(props.course.credits),
-      hours: props.course.hours,
-      category: props.course.category,
+      name: latest.value.name,
+      credits: Number(latest.value.credits),
+      hours: latest.value.hours,
+      category: latest.value.category,
       capacity: capacity.value,
       teacherId: String(teacherId.value),
-      description: props.course.description || '',
+      description: latest.value.description || '',
     })
     message.success('开课设置已保存')
     emit('saved')
@@ -119,8 +135,8 @@ async function recount() {
     @update:open="(v) => emit('update:open', v)"
   >
     <p class="course-line">
-      {{ course?.name }}({{ course?.courseNo }}) · {{ course?.semester }} ·
-      已选 {{ course?.selectedCount }} / 容量 {{ course?.capacity }}
+      {{ view.name }}({{ view.courseNo }}) · {{ view.semester }} ·
+      已选 {{ view.selectedCount }} / 容量 {{ view.capacity }}
     </p>
 
     <a-divider class="divider">容量与任课教师</a-divider>
@@ -147,16 +163,16 @@ async function recount() {
     <a-divider class="divider">选课状态</a-divider>
     <a-space wrap>
       <a-button
-        v-for="target in TRANSITIONS[course?.status] || []"
+        v-for="target in TRANSITIONS[view.status] || []"
         :key="target"
         :type="target === '开放选课' ? 'primary' : 'default'"
         :danger="target === '停用'"
         @click="transition(target)"
       >
-        {{ target === course?.status ? '当前状态' : target }}
+        {{ target === view.status ? '当前状态' : target }}
       </a-button>
     </a-space>
-    <p class="hint">当前状态:{{ course?.status }};非法流转由服务端校验(4003)。</p>
+    <p class="hint">当前状态:{{ view.status }};非法流转由服务端校验(4003)。</p>
 
     <a-divider class="divider">数据修正</a-divider>
     <a-button :loading="recounting" @click="recount">从选课模块重算人数</a-button>

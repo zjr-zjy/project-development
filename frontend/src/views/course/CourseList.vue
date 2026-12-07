@@ -2,8 +2,12 @@
 import { onMounted, reactive, ref } from 'vue'
 import { EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons-vue'
 import { listCourses } from '../../api/course'
+import { semesterOptions } from '../../utils/semester'
 import CourseForm from './CourseForm.vue'
 import OfferingDialog from './OfferingDialog.vue'
+
+// 学期筛选与 CourseForm 共用统一口径(L6 审查修复),allow-clear 表示全部学期
+const SEMESTER_OPTIONS = semesterOptions()
 
 const STATUS_COLOR = {
   待开放: 'default',
@@ -118,7 +122,15 @@ function onSaved() {
       <div class="toolbar">
         <a-input v-model:value="filters.courseNo" placeholder="编号(精确)" style="width: 130px" allow-clear />
         <a-input v-model:value="filters.name" placeholder="名称(模糊)" style="width: 150px" allow-clear />
-        <a-input v-model:value="filters.semester" placeholder="学期,如 2026-2027-1" style="width: 160px" allow-clear />
+        <a-select
+          v-model:value="filters.semester"
+          placeholder="学期(全部)"
+          style="width: 160px"
+          allow-clear
+          show-search
+          option-filter-prop="label"
+          :options="SEMESTER_OPTIONS"
+        />
         <a-select
           v-model:value="filters.status"
           placeholder="状态"

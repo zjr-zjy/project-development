@@ -172,6 +172,22 @@ class CourseAdminTest {
                 .andExpect(jsonPath("$.code").value(4005));
     }
 
+    /**
+     * M3 审查修复回归:hours 无 @Positive,0/负数由服务层返回 4005 而非 9000。
+     */
+    @Test
+    void createCourse_hoursInvalid_returns4005() throws Exception {
+        long teacherId = createTeacher("T2026404", "课程陈老师");
+        mockMvc.perform(post("/api/courses")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody("CS105", "编译原理", "3.0", 0, "必修",
+                                "2026-2027-1", 50, teacherId, ""))
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(4005));
+    }
+
     @Test
     void listCourses_filtersPaginationAndRemaining() throws Exception {
         long teacherId = createTeacher("T2026405", "课程刘老师");
