@@ -126,20 +126,11 @@ public class EnrollmentService {
             eventService.append(saved);
             return buildResult(saved, course);
         } catch (DataIntegrityViolationException conflict) {
-            // 清空持久化上下文:失败的插入仍挂在会话里,重查的自动 flush 会再次抛出同一异常
+            // 审查修复(M5):插入冲突后事务已被标记 rollback-only,禁止在同一事务内继续复用写库,
+            // 否则提交时抛 UnexpectedRollbackException(用户见 9001)。
+            // 统一返回 5008,前端自动重试一次;重试经预检解析为成功或 5004,语义与原设计一致。
             entityManager.clear();
-            // 并发窗口:两人同时为同一 (student, course) 插入;重查后按状态处理
-            Enrollment concurrent = repository.findByStudentIdAndCourseId(studentId, courseId).orElse(null);
-            if (concurrent == null) {
-                throw new BusinessException(ErrorCode.ENROLL_CONFLICT_RETRY);
-            }
-            if (EnrollmentStatus.ENROLLED.label().equals(concurrent.getStatus())) {
-                throw new BusinessException(ErrorCode.ENROLL_DUPLICATED);
-            }
-            // 已退:重试一次复用更新
-            Enrollment saved = flipExistingToEnrolled(concurrent.getId(), now);
-            eventService.append(saved);
-            return buildResult(saved, course);
+            throw new BusinessException(ErrorCode.ENROLL_CONFLICT_RETRY);
         }
     }
 

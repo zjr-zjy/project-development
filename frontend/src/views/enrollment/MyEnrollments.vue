@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import { ReloadOutlined } from '@ant-design/icons-vue'
 import { dropEnrollment, listMyEnrollments } from '../../api/enrollment'
@@ -10,6 +10,13 @@ const loading = ref(false)
 const droppingId = ref('')
 const rows = ref([])
 const semester = ref('')
+// 审查修复(L7):循环取全部分页数据,避免固定 size:100 静默截断导致学分合计不准;
+// 表格改客户端分页(学生选课量小,全量渲染无压力)
+const pagination = reactive({
+  pageSize: 10,
+  showSizeChanger: true,
+  showTotal: (total) => `共 ${total} 门`,
+})
 
 const columns = [
   { title: '课程编号', dataIndex: 'courseNo', key: 'courseNo', width: 110 },
@@ -30,10 +37,19 @@ onMounted(fetchData)
 async function fetchData() {
   loading.value = true
   try {
-    const params = { page: 1, size: 100 }
-    if (semester.value.trim()) params.semester = semester.value.trim()
-    const data = await listMyEnrollments(params)
-    rows.value = data.items || []
+    const collected = []
+    let page = 1
+    let total = 0
+    do {
+      const params = { page, size: 100 }
+      if (semester.value.trim()) params.semester = semester.value.trim()
+      const data = await listMyEnrollments(params)
+      total = data.total || 0
+      collected.push(...(data.items || []))
+      page += 1
+    } while (collected.length < total && page <= 50)
+    rows.value = collected
+    pagination.current = 1
   } catch {
     // 错误提示由 axios 拦截器统一处理
   } finally {
@@ -90,7 +106,7 @@ defineExpose({ fetchData })
       :data-source="rows"
       :loading="loading"
       row-key="enrollmentId"
-      :pagination="false"
+      :pagination="pagination"
       size="middle"
     >
       <template #bodyCell="{ column, record }">
