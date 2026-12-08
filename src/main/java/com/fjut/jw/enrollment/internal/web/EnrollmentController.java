@@ -1,5 +1,6 @@
 package com.fjut.jw.enrollment.internal.web;
 
+import com.fjut.jw.course.CourseApi;
 import com.fjut.jw.enrollment.internal.application.EnrollmentQueryService;
 import com.fjut.jw.enrollment.internal.application.EnrollmentService;
 import com.fjut.jw.enrollment.internal.web.dto.AvailableCourseDto;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -40,11 +42,14 @@ public class EnrollmentController {
 
     private final EnrollmentService enrollmentService;
     private final EnrollmentQueryService enrollmentQueryService;
+    private final CourseApi courseApi;
 
     public EnrollmentController(EnrollmentService enrollmentService,
-                                EnrollmentQueryService enrollmentQueryService) {
+                                EnrollmentQueryService enrollmentQueryService,
+                                CourseApi courseApi) {
         this.enrollmentService = enrollmentService;
         this.enrollmentQueryService = enrollmentQueryService;
+        this.courseApi = courseApi;
     }
 
     /**
@@ -97,8 +102,12 @@ public class EnrollmentController {
     @Audited(action = "ENROLLMENT_EXPORT", objectType = "COURSE", objectId = "#courseId")
     public void exportRoster(@PathVariable Long courseId, HttpServletResponse response) throws IOException {
         List<RosterItemDto> roster = enrollmentQueryService.courseRosterForExport(courseId);
+        String courseNo = courseApi.getBasic(courseId).courseNo();
         response.setContentType("text/csv;charset=UTF-8");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        // 审查修复(L7):Content-Disposition 提供带课程编号的下载文件名
+        String fileName = URLEncoder.encode("选课名单-" + courseNo + ".csv", StandardCharsets.UTF_8);
+        response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + fileName);
         StringBuilder csv = new StringBuilder();
         // BOM 便于 Excel 识别 UTF-8 中文
         csv.append('\uFEFF');
@@ -134,16 +143,20 @@ public class EnrollmentController {
     }
 
     /**
-     * CSV 防公式注入:以 =、+、-、@ 开头的单元格前置单引号并转义引号/逗号。
+     * CSV 转义(审查修复 L7):含逗号/引号/换行的值整体加引号并双写内部引号;
+     * 以 =、+、-、@ 开头的单元格前置单引号,防止公式注入。
      */
     private String escapeCsv(String value) {
         if (value == null) {
             return "";
         }
         String safe = value.replace("\"", "\"\"");
+        boolean needsQuote = safe.contains(",") || safe.contains("\"")
+                || safe.contains("\n") || safe.contains("\r");
         if (safe.startsWith("=") || safe.startsWith("+") || safe.startsWith("-") || safe.startsWith("@")) {
             safe = "'" + safe;
+            needsQuote = true;
         }
-        return safe.contains(",") ? "\"" + safe + "\"" : safe;
+        return needsQuote ? "\"" + safe + "\"" : safe;
     }
 }

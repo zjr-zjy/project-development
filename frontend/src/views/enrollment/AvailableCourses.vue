@@ -80,30 +80,28 @@ function canEnroll(record) {
   return !record.enrolled && record.remaining > 0
 }
 
-function onEnroll(record) {
+async function onEnroll(record) {
   enrollingId.value = record.courseId
-  enrollCourse(record.courseId)
-    .then((data) => {
-      message.success(`选课成功,当前余量 ${data.remaining}`)
-      fetchData()
-      emit('changed')
-    })
-    .catch((error) => {
-      // 5008 并发冲突可重试一次,其余错误由拦截器提示
-      if (error?.code === 5008) {
-        message.warning('操作繁忙,已自动重试')
-        enrollCourse(record.courseId)
-          .then(() => {
-            message.success('选课成功')
-            fetchData()
-            emit('changed')
-          })
-          .catch(() => {})
+  try {
+    let data
+    try {
+      data = await enrollCourse(record.courseId)
+    } catch (error) {
+      if (error?.code !== 5008) {
+        return // 其他错误已由拦截器提示,finally 统一清理 loading
       }
-    })
-    .finally(() => {
-      enrollingId.value = ''
-    })
+      // 审查修复(L8):自动重试期间保持按钮 loading,不在 finally 中提前清除
+      message.warning('操作繁忙,已自动重试')
+      data = await enrollCourse(record.courseId)
+    }
+    message.success(`选课成功,当前余量 ${data.remaining}`)
+    fetchData()
+    emit('changed')
+  } catch {
+    // 重试仍失败:错误已由拦截器提示
+  } finally {
+    enrollingId.value = ''
+  }
 }
 
 function confirmEnroll(record) {
