@@ -223,6 +223,75 @@ class StudentImportTest {
                 .filter(s -> s.getStudentNo().equals("2024070501")).count()).isEqualTo(1);
     }
 
+    @Test
+    void importCsv_missingColumns_returns2006Not500() throws Exception {
+        // KeLong 审查 S1:数据行少于 9 列应返回行级"列数"错误,而不是 ArrayIndexOutOfBoundsException 500
+        String csv = """
+                学号,姓名,性别,班级,专业,入学年份,手机号,邮箱,入学日期
+                2024070701,缺列行,男,网工2401
+                """;
+        mockMvc.perform(multipart("/api/students/import")
+                        .file(new MockMultipartFile("file", "short.csv",
+                                "text/csv", csv.getBytes(StandardCharsets.UTF_8)))
+                        .session(adminSession)
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(2006))
+                .andExpect(jsonPath("$.data.successCount").value(0))
+                .andExpect(jsonPath("$.data.errors[0].row").value(2))
+                .andExpect(jsonPath("$.data.errors[0].column").value("列数"))
+                .andExpect(jsonPath("$.data.errors[0].message").value("数据行列数不足,应为 9 列,实际 4 列"));
+        assertThat(studentRepository.findAll().stream()
+                .filter(s -> s.getStudentNo().equals("2024070701")).count()).isZero();
+    }
+
+    @Test
+    void importCsv_quotedCommaAndNewline_parsedByRfc4180() throws Exception {
+        // KeLong 审查 L3:引号内逗号与换行不分割(RFC 4180),含多行内容的合法 CSV 正常导入
+        String csv = "学号,姓名,性别,班级,专业,入学年份,手机号,邮箱,入学日期\n"
+                + "2024070801,\"多行,姓名\",男,网工2401,\"网络工程,\n信息安全方向\",2024,,,2024-09-01\n";
+        mockMvc.perform(multipart("/api/students/import")
+                        .file(new MockMultipartFile("file", "quoted.csv",
+                                "text/csv", csv.getBytes(StandardCharsets.UTF_8)))
+                        .session(adminSession)
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.successCount").value(1))
+                .andExpect(jsonPath("$.data.failureCount").value(0));
+        createdStudentNos.add("2024070801");
+        createdUsernames.add("2024070801");
+        Student student = studentRepository.findAll().stream()
+                .filter(s -> s.getStudentNo().equals("2024070801")).findFirst().orElseThrow();
+        // 引号内逗号与换行完整保留
+        assertThat(student.getName()).isEqualTo("多行,姓名");
+        assertThat(student.getMajor()).isEqualTo("网络工程,\n信息安全方向");
+    }
+
+    @Test
+    void importCsv_accountConflict_returns1008WithStudentNo() throws Exception {
+        // KeLong 审查 L2:校验通过但账户用户名冲突时,整批回滚且 message 带学号定位
+        createAccount("2024070901", Role.STUDENT);
+        String csv = """
+                学号,姓名,性别,班级,专业,入学年份,手机号,邮箱,入学日期
+                2024070901,账户冲突,男,网工2401,网络工程,2024,,,2024-09-01
+                """;
+        mockMvc.perform(multipart("/api/students/import")
+                        .file(new MockMultipartFile("file", "conflict.csv",
+                                "text/csv", csv.getBytes(StandardCharsets.UTF_8)))
+                        .session(adminSession)
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(1008))
+                .andExpect(jsonPath("$.message",
+                        org.hamcrest.Matchers.containsString("学号 2024070901")));
+        // 整批未写入:学生记录不存在
+        assertThat(studentRepository.findAll().stream()
+                .filter(s -> s.getStudentNo().equals("2024070901") && s.getName().equals("账户冲突"))
+                .count()).isZero();
+        createdStudentNos.add("2024070901");
+    }
+
     private void createStudent(String studentNo, String name) throws Exception {
         String body = "{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name + "\",\"gender\":\"男\","
                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"

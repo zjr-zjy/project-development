@@ -30,9 +30,10 @@ import java.util.Set;
 
 /**
  * 学生批量导入(FR-STU-04,B-04):支持 XLSX 与 CSV,≤10MB、≤2000 行。
- * 流程:先全量校验(文件类型/表头/必填/格式/文件内与库内学号唯一),
- * 任何错误返回完整行级清单且不写入;全部通过后在单事务中批量写入并逐个创建账户,任何一步失败整体回滚。
- * 公式注入防护:以 =、+、-、@ 开头的单元格按文本处理。
+ * 流程:先全量校验(文件类型/表头/列数/必填/格式/文件内与库内学号唯一),
+ * 任何错误返回完整行级清单且不写入;全部通过后在单事务中批量写入并逐个创建账户,任何一步失败整体回滚(异常带学号定位)。
+ * 公式注入防护口径:XLSX 经 DataFormatter 按显示文本读取不解析公式;CSV 为纯文本原样入库;
+ * 实际风险场景在"导出 CSV 后用 Excel 打开",由导出实现方在写 CSV 时对危险前缀转义(见 sanitize Javadoc)。
  */
 @Service
 public class StudentImportService {
@@ -76,10 +77,17 @@ public class StudentImportService {
             // 有错误不写入任何数据
             return new ImportResultDto(0, errors.size(), errors);
         }
-        // 单事务写入:任一账户创建失败整体回滚
+        // 单事务写入:任一账户创建失败整体回滚,并带学号定位(KeLong 审查 L2)
         for (Student student : valid) {
             repository.save(student);
-            accountApi.createLinkedAccount(student.getStudentNo(), Role.STUDENT, student.getId());
+            try {
+                accountApi.createLinkedAccount(student.getStudentNo(), Role.STUDENT, student.getId());
+            } catch (BusinessException e) {
+                // 事务将整体回滚;原错误码(如 1008 用户名已存在)保留,message 追加学号定位
+                throw new BusinessException(e.getErrorCode(),
+                        "导入失败:学号 " + student.getStudentNo() + " 创建关联账户未通过(" + e.getMessage()
+                                + "),整批未写入");
+            }
         }
         auditApi.record(new com.fjut.jw.shared.audit.AuditCommand(
                 null, "STUDENT_IMPORT", "STUDENT", null, "SUCCESS",
@@ -164,7 +172,8 @@ public class StudentImportService {
     }
 
     /**
-     * CSV 解析:UTF-8(兼容 BOM);以 =、+、-、@ 开头的单元格按文本处理;含引号字段去除包裹引号。
+     * CSV 解析:UTF-8(兼容 BOM),RFC 4180 口径——引号内逗号/换行不分割,双引号转义(KeLong 审查 L3);
+     * 单元格一律按文本读取,不做公式解析。
      */
     private List<String[]> readCsv(MultipartFile file) throws IOException {
         byte[] bytes = file.getBytes();
@@ -172,15 +181,16 @@ public class StudentImportService {
         if (content.startsWith("\uFEFF")) {
             content = content.substring(1);
         }
-        String[] lines = content.split("\r?\n");
+        List<String[]> parsed = parseCsv(content);
         List<String[]> rows = new ArrayList<>();
-        for (int i = 0; i < lines.length; i++) {
-            if (lines[i].isBlank()) {
+        boolean headerChecked = false;
+        for (String[] cells : parsed) {
+            if (isBlankCells(cells)) {
                 continue;
             }
-            String[] cells = splitCsvLine(lines[i]);
-            if (i == 0) {
+            if (!headerChecked) {
                 checkHeader(cells);
+                headerChecked = true;
                 continue;
             }
             if (rows.size() >= MAX_ROWS) {
@@ -191,38 +201,69 @@ public class StudentImportService {
         return rows;
     }
 
+    private boolean isBlankCells(String[] cells) {
+        for (String cell : cells) {
+            if (cell != null && !cell.isBlank()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
-     * 简易 CSV 分行:处理引号包裹(逗号在引号内不分割),单元格按文本净化防公式注入。
+     * RFC 4180 CSV 字符级状态机:引号内的逗号与换行按字段内容处理,
+     * 连续双引号转义为字面引号;引号外换行(\n,\r 仅作陪跑)结算一行。
      */
-    private String[] splitCsvLine(String line) {
+    private List<String[]> parseCsv(String content) {
+        List<String[]> rows = new ArrayList<>();
         List<String> cells = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean inQuotes = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (c == '"') {
-                inQuotes = !inQuotes;
-            } else if (c == ',' && !inQuotes) {
+        for (int i = 0; i < content.length(); i++) {
+            char c = content.charAt(i);
+            if (inQuotes) {
+                if (c == '"') {
+                    if (i + 1 < content.length() && content.charAt(i + 1) == '"') {
+                        current.append('"');
+                        i++;
+                    } else {
+                        inQuotes = false;
+                    }
+                } else {
+                    current.append(c);
+                }
+            } else if (c == '"') {
+                inQuotes = true;
+            } else if (c == ',') {
                 cells.add(sanitize(current.toString()));
                 current.setLength(0);
+            } else if (c == '\n') {
+                cells.add(sanitize(current.toString()));
+                current.setLength(0);
+                rows.add(cells.toArray(new String[0]));
+                cells.clear();
+            } else if (c == '\r') {
+                // \r\n 组合中 \r 忽略,由 \n 结算;孤立 \r 同样忽略
             } else {
                 current.append(c);
             }
         }
-        cells.add(sanitize(current.toString()));
-        return cells.toArray(new String[0]);
+        if (current.length() > 0 || !cells.isEmpty()) {
+            cells.add(sanitize(current.toString()));
+            rows.add(cells.toArray(new String[0]));
+        }
+        return rows;
     }
 
     /**
-     * 公式注入防护:去掉引号包裹后,以 =、+、-、@ 开头的前缀保留原样但按文本处理——
-     * 解析层面直接保留字符内容,不执行任何公式;写入时即普通字符串。
+     * 公式注入防护口径(KeLong 审查 M4,与实现保持一致):
+     * XLSX 经 DataFormatter 按显示文本读取,不解析公式;CSV 本身为纯文本,值原样入库;
+     * =、+、-、@ 等前缀在 MySQL 中仅为普通字符串,不存在公式执行;
+     * 公式注入的实际风险场景是"从系统导出 CSV 后用 Excel 打开",该防护由导出实现方
+     * (选课名单/成绩导出)在写 CSV 时对危险前缀做转义,导入侧不改变用户原始数据。
      */
     private String sanitize(String raw) {
-        String value = raw.trim();
-        if (value.startsWith("\"") && value.endsWith("\"") && value.length() >= 2) {
-            value = value.substring(1, value.length() - 1).trim();
-        }
-        return value;
+        return raw.trim();
     }
 
     private String[] readCells(Row row, int count) {
@@ -230,9 +271,8 @@ public class StudentImportService {
         String[] cells = new String[count];
         for (int i = 0; i < count; i++) {
             Cell cell = row == null ? null : row.getCell(i);
-            String value = cell == null ? "" : formatter.formatCellValue(cell).trim();
-            // 公式注入防护:以特殊字符开头时强制按文本(已有 DataFormatter 不解析公式)
-            cells[i] = value;
+            // DataFormatter 按单元格显示文本读取,不解析公式,天然规避公式注入
+            cells[i] = cell == null ? "" : formatter.formatCellValue(cell).trim();
         }
         return cells;
     }
@@ -261,8 +301,14 @@ public class StudentImportService {
 
     /**
      * 行级校验:必填、格式、文件内与库内学号唯一;错误按行号+列名收集。
+     * 数据行列数不足 9 列时(KeLong 审查 S1)仅报结构性错误,不再按列索引取值,避免越界 500。
      */
     private void validateRow(int excelRow, String[] cells, Set<String> seenNos, List<ImportErrorDto> errors) {
+        if (cells.length < HEADERS.length) {
+            errors.add(new ImportErrorDto(excelRow, "列数",
+                    "数据行列数不足,应为 " + HEADERS.length + " 列,实际 " + cells.length + " 列"));
+            return;
+        }
         String studentNo = cells[0];
         String name = cells[1];
         String gender = cells[2];

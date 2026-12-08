@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { createCourse, updateCourse } from '../../api/course'
 import { listTeacherOptions } from '../../api/teacher'
+import { currentSemester, semesterOptions } from '../../utils/semester'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -13,23 +14,8 @@ const emit = defineEmits(['update:open', 'saved'])
 
 const CATEGORIES = ['必修', '选修', '限选']
 
-// 学期下拉:以当前学期为中心前后各 2 学年,避免手输格式不一致
-function currentSemester(date = new Date()) {
-  const year = date.getFullYear()
-  const month = date.getMonth() + 1
-  if (month >= 9) return `${year}-${year + 1}-1`
-  if (month === 1) return `${year - 1}-${year}-1`
-  return `${year - 1}-${year}-2`
-}
-const semesterOptions = computed(() => {
-  const [start] = currentSemester().split('-')
-  const startYear = Number(start)
-  const list = []
-  for (let y = startYear - 2; y <= startYear + 2; y++) {
-    list.push(`${y}-${y + 1}-1`, `${y}-${y + 1}-2`)
-  }
-  return list.map((s) => ({ value: s, label: s }))
-})
+// 学期口径统一(L6 审查修复):与 CourseList 筛选共用 utils/semester
+const semesterOptionsList = computed(() => semesterOptions())
 
 const teacherOptions = ref([])
 const saving = ref(false)
@@ -177,7 +163,7 @@ async function handleOk() {
         </a-col>
         <a-col :span="12">
           <a-form-item label="开课学期" name="semester">
-            <a-select v-model:value="form.semester" :options="semesterOptions" :disabled="mode === 'edit'" show-search />
+            <a-select v-model:value="form.semester" :options="semesterOptionsList" :disabled="mode === 'edit'" show-search />
           </a-form-item>
         </a-col>
         <a-col :span="12">

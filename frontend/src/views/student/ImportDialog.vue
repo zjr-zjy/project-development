@@ -19,6 +19,7 @@ const errorColumns = [
 const fileList = ref([])
 const importing = ref(false)
 const result = ref(null)
+const errorMessage = ref('')
 
 const canSubmit = computed(() => fileList.value.length === 1)
 
@@ -56,6 +57,7 @@ async function submit() {
   }
   importing.value = true
   result.value = null
+  errorMessage.value = ''
   try {
     const formData = new FormData()
     formData.append('file', fileList.value[0])
@@ -65,9 +67,11 @@ async function submit() {
     result.value = null
     emit('imported')
   } catch (error) {
-    // code=2006:拦截器已提示总消息,这里展示行级错误清单
+    // code=2006:展示行级错误清单;其他业务错误(如 1008 账户冲突,后端 message 带学号定位)原文展示
     if (error.code === 2006 && error.data) {
       result.value = error.data
+    } else if (error.message) {
+      errorMessage.value = error.message
     }
   } finally {
     importing.value = false
@@ -94,6 +98,11 @@ async function submit() {
         开始导入
       </a-button>
     </div>
+
+    <template v-if="errorMessage">
+      <a-divider />
+      <a-alert type="error" show-icon class="tip" :message="errorMessage" />
+    </template>
 
     <template v-if="result">
       <a-divider />
