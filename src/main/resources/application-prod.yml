@@ -10,6 +10,10 @@ spring:
       maximum-pool-size: 100
       minimum-idle: 10
       connection-timeout: 10000
+  # 本机部署(LE-02 同源补充):前端静态文件外置于 jar 同级 frontend/ 目录,SPA 由 GlobalExceptionHandler 404 兜底
+  web:
+    resources:
+      static-locations: file:./frontend/,classpath:/META-INF/resources/,classpath:/static/
   jpa:
     hibernate:
       ddl-auto: none

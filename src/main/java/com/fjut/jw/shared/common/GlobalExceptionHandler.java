@@ -11,6 +11,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
@@ -55,7 +56,12 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<ApiResponse<Void>> handleNotFound(NoResourceFoundException e) {
+    public Object handleNotFound(NoResourceFoundException e) {
+        // 部署补充(LE-02 同源部署):前端为 history 路由,非 /api 路径的静态 404 转发 SPA 入口,
+        // 使 /admin/users 等前端路由刷新可用;/api 仍按 JSON 404 返回,不破坏接口语义
+        if (e.getResourcePath() != null && !e.getResourcePath().startsWith("api/")) {
+            return new ModelAndView("forward:/index.html");
+        }
         return ResponseEntity.status(404).body(ApiResponse.fail(404, "接口不存在"));
     }
 
