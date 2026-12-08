@@ -14,6 +14,7 @@ const MENU_MAP = {
   'teaching-courses': { path: '/teaching/courses', label: '任教课程' },
   'admin-enrollments': { path: '/admin/enrollments', label: '选课管理' },
   'admin-grades': { path: '/admin/grades', label: '成绩管理' },
+  'admin-grade-statistics': { path: '/admin/grade-statistics', label: '成绩统计' },
   'profile': { path: '/profile', label: '个人档案' },
   'my-courses': { path: '/my-courses', label: '我的课程' },
   'my-grades': { path: '/my-grades', label: '我的成绩' },

@@ -137,9 +137,10 @@ class RoleAccessMatrixTest {
         mockMvc.perform(get("/api/auth/me").session(login("adm_a05_2")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("ADMIN"))
-                .andExpect(jsonPath("$.data.menus.length()").value(6))
+                .andExpect(jsonPath("$.data.menus.length()").value(7))
                 .andExpect(jsonPath("$.data.menus[0]").value("admin-users"))
-                .andExpect(jsonPath("$.data.menus[5]").value("admin-grades"));
+                .andExpect(jsonPath("$.data.menus[5]").value("admin-grades"))
+                .andExpect(jsonPath("$.data.menus[6]").value("admin-grade-statistics"));
     }
 
     @Test

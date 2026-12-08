@@ -13,7 +13,8 @@ import java.util.List;
 public class MenuService {
 
     private static final List<String> ADMIN_MENUS = List.of(
-            "admin-users", "admin-students", "admin-teachers", "admin-courses", "admin-enrollments", "admin-grades");
+            "admin-users", "admin-students", "admin-teachers", "admin-courses",
+            "admin-enrollments", "admin-grades", "admin-grade-statistics");
     private static final List<String> TEACHER_MENUS = List.of("my-courses", "grade-input");
     private static final List<String> STUDENT_MENUS = List.of("my-courses", "my-grades");
 
