@@ -5,8 +5,8 @@ spring:
     active: dev
   flyway:
     enabled: true
-    # 按模块分目录:shared V1xxx、student V2xxx、teacher V3xxx、course V4xxx、enrollment V5xxx、grade V6xxx
-    locations: classpath:db/migration/shared,classpath:db/migration/student,classpath:db/migration/teacher,classpath:db/migration/course,classpath:db/migration/enrollment,classpath:db/migration/grade
+    # 按模块分目录:shared V1xxx、student V2xxx、teacher V3xxx、course V4xxx、enrollment V5xxx、grade V6xxx、application V7xxx(二期)
+    locations: classpath:db/migration/shared,classpath:db/migration/student,classpath:db/migration/teacher,classpath:db/migration/course,classpath:db/migration/enrollment,classpath:db/migration/grade,classpath:db/migration/application
   jackson:
     time-zone: Asia/Shanghai
     date-format: yyyy-MM-dd HH:mm:ss

@@ -81,6 +81,7 @@ public enum ErrorCode {
     APPLICATION_APPLICANT_DENIED(7004, "管理员与学生不可发起申请,申请人仅限教师", HttpStatus.OK),
     APPLICATION_SIDE_EFFECT_FAILED(7005, "审核通过后的副作用执行失败", HttpStatus.OK),
     APPLICATION_ATTACHMENT_INVALID(7006, "附件超过大小限制或类型不允许", HttpStatus.OK),
+    APPLICATION_NOT_FOUND(7007, "申请不存在或不属于当前用户", HttpStatus.OK),
 
     // 9xxx 通用
     PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),
