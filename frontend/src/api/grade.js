@@ -41,6 +41,26 @@ export function getClassStatistics(params) {
 }
 
 /**
+ * 成绩比例配置(E-11/E-14):课程级比例教师与管理员可读写,默认模板仅管理员可写;
+ * 前端比例编辑弹窗实时预览加权总评依赖 getEffectiveRatio。
+ */
+export function getEffectiveRatio(courseId) {
+  return request.get(`/grade-ratios/course/${courseId}`)
+}
+
+export function setCourseRatio(courseId, weights) {
+  return request.put(`/grade-ratios/course/${courseId}`, weights)
+}
+
+export function getDefaultRatio() {
+  return request.get('/grade-ratios/default')
+}
+
+export function setDefaultRatio(weights) {
+  return request.put('/grade-ratios/default', weights)
+}
+
+/**
  * 成绩单导出(仅管理员):blob 下载,UTF-8 BOM 由后端生成,便于 Excel 直接打开。
  */
 export async function exportGradesCsv(courseId, courseNo) {

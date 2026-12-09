@@ -27,6 +27,16 @@ public enum ErrorCode {
     IMPORT_FILE_INVALID(2005, "导入文件格式或模板错误", HttpStatus.OK),
     IMPORT_DATA_INVALID(2006, "导入数据校验失败,未写入任何记录", HttpStatus.OK),
 
+    // 2xxx 续段 学籍主数据(B 维护,A-12 扩容口径)
+    COLLEGE_NO_EXISTS(2007, "学院号已存在", HttpStatus.OK),
+    COLLEGE_DELETE_DENIED(2008, "学院不可删除:已被专业引用或为校级教务处哨兵行", HttpStatus.OK),
+    MAJOR_NO_EXISTS(2009, "专业号已存在", HttpStatus.OK),
+    MAJOR_NO_INVALID(2010, "专业号非法,须为所属学院号+两位院内序号", HttpStatus.OK),
+    MOE_CODE_EXISTS(2011, "教育部代码已对照其他专业", HttpStatus.OK),
+    SEMESTER_CODE_EXISTS(2012, "学期码已存在", HttpStatus.OK),
+    SEMESTER_DATE_INVALID(2013, "学期起止日期或考试周配置不合法", HttpStatus.OK),
+    SEMESTER_CURRENT_LOCKED(2014, "当前学期不可删除,请先切换当前学期标志", HttpStatus.OK),
+
     // 3xxx 教师(B 维护)
     TEACHER_NO_EXISTS(3001, "工号已存在", HttpStatus.OK),
     TEACHER_NO_IMMUTABLE(3002, "工号不可修改", HttpStatus.OK),
@@ -67,12 +77,11 @@ public enum ErrorCode {
     GRADE_BATCH_TOO_LARGE(6007, "单次批量保存不能超过 100 条", HttpStatus.OK),
     GRADE_ENTRY_PERIOD_NOT_OPEN(6008, "当前不在成绩录入期内或录入期未配置", HttpStatus.OK),
     GRADE_NOT_PUBLISHED(6009, "成绩未发布,仅教师可修改未发布成绩", HttpStatus.OK),
-
-    // 6xxx 续段 成绩扩展(E 维护,A-12 登记)
-    GRADE_RATIO_LOCKED(6010, "成绩比例已锁定,不允许修改", HttpStatus.OK),
-    GRADE_ITEM_INVALID(6011, "分项成绩数据非法", HttpStatus.OK),
-    GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写", HttpStatus.OK),
-    GRADE_RATIO_NOT_100(6013, "分项比例合计不等于 100", HttpStatus.OK),
+    GRADE_RATIO_LOCKED(6010, "成绩比例已锁定,改动需走成绩提交返回申请", HttpStatus.OK),
+    GRADE_COMPONENT_INVALID(6011, "分项成绩非法或分项不完整", HttpStatus.OK),
+    GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写,管理员代录时实验列锁定留空", HttpStatus.OK),
+    GRADE_RATIO_SUM_INVALID(6013, "比例合计不等于 100", HttpStatus.OK),
+    // 6010~6013 由 A-12 预登记占位,E-12 实现后统一采用上方带引用命名的版本(A 占位行已去重)
 
     // 7xxx 申请(D 维护,A-12 登记,application 第七模块)
     APPLICATION_TYPE_INVALID(7001, "申请类型非法", HttpStatus.OK),

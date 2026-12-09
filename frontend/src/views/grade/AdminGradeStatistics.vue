@@ -4,14 +4,23 @@ import { useRoute } from 'vue-router'
 import { SearchOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
 import { listCourses } from '../../api/course'
-import { getClassStatistics, getCourseStatistics } from '../../api/grade'
+import {
+  getClassStatistics,
+  getDefaultRatio,
+  getCourseStatistics,
+  setDefaultRatio,
+} from '../../api/grade'
+import { useUserStore } from '../../stores/user'
 
 /**
  * 成绩统计(E-10,FR-GRD-04/E-09 页面):课程统计(平均/最高/最低/及格率)与分数段
  * 图表(条形+表格,人数与占比同时展示,不单靠颜色区分)、班级统计(班级+学期)。
  * 支持从成绩录入/管理查询页带 courseId/semester 跳转进入。
+ * E-14:管理员可见学校默认成绩比例模板入口(仅 ADMIN 渲染,教师访问本页不受影响)。
  */
 const route = useRoute()
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.user?.role === 'ADMIN')
 
 const courses = ref([])
 const stats = ref(null)
@@ -34,7 +43,61 @@ const maxRatio = computed(() => {
   return Math.max(...stats.value.distribution.map((bucket) => Number(bucket.ratio) || 0), 0.0001)
 })
 
+// ---- E-14 学校默认成绩比例模板(仅管理员) ----
+const defaultRatio = ref(null)
+const defaultSaving = ref(false)
+const defaultDraft = reactive({
+  homeworkWeight: null,
+  routineWeight: null,
+  experimentWeight: null,
+  finalWeight: null,
+})
+const defaultSum = computed(() =>
+  [
+    defaultDraft.homeworkWeight,
+    defaultDraft.routineWeight,
+    defaultDraft.experimentWeight,
+    defaultDraft.finalWeight,
+  ].reduce((acc, v) => acc + (v === null || v === undefined ? 0 : Number(v) || 0), 0),
+)
+const defaultValid = computed(() => Math.abs(defaultSum.value - 100) < 0.001)
+
+async function loadDefaultRatio() {
+  defaultRatio.value = await getDefaultRatio().catch(() => null)
+  const view = defaultRatio.value
+  if (view) {
+    defaultDraft.homeworkWeight = Number(view.homeworkWeight)
+    defaultDraft.routineWeight = Number(view.routineWeight)
+    defaultDraft.experimentWeight = Number(view.experimentWeight)
+    defaultDraft.finalWeight = Number(view.finalWeight)
+  }
+}
+
+async function saveDefaultRatio() {
+  if (!defaultValid.value) {
+    message.warning('四项权重合计必须等于 100')
+    return
+  }
+  defaultSaving.value = true
+  try {
+    defaultRatio.value = await setDefaultRatio({
+      homeworkWeight: defaultDraft.homeworkWeight,
+      routineWeight: defaultDraft.routineWeight,
+      experimentWeight: defaultDraft.experimentWeight,
+      finalWeight: defaultDraft.finalWeight,
+    })
+    message.success('默认模板已保存,未单独配置比例的课程将按新模板兜底')
+  } catch {
+    // 校验失败提示由拦截器给出
+  } finally {
+    defaultSaving.value = false
+  }
+}
+
 onMounted(async () => {
+  if (isAdmin.value) {
+    loadDefaultRatio()
+  }
   courses.value = await listCourses({ page: 1, size: 100 })
     .then((data) => data.items || [])
     .catch(() => [])
@@ -91,6 +154,56 @@ function format(value) {
 
 <template>
   <div>
+    <a-card v-if="isAdmin" title="学校默认成绩比例模板(E-14)" size="small" style="margin-bottom: 16px">
+      <div class="toolbar">
+        <span class="hint">作用于未单独配置比例的课程(兜底 DEFAULT);课程级比例请在成绩录入页设置</span>
+      </div>
+      <div class="ratio-grid">
+        <div class="ratio-item">
+          <span class="ratio-name">作业权重</span>
+          <a-input-number
+            v-model:value="defaultDraft.homeworkWeight"
+            :min="0"
+            :max="100"
+            :step="0.5"
+            style="width: 110px"
+          />
+        </div>
+        <div class="ratio-item">
+          <span class="ratio-name">平时权重</span>
+          <a-input-number
+            v-model:value="defaultDraft.routineWeight"
+            :min="0"
+            :max="100"
+            :step="0.5"
+            style="width: 110px"
+          />
+        </div>
+        <div class="ratio-item">
+          <span class="ratio-name">实验权重</span>
+          <a-input-number
+            v-model:value="defaultDraft.experimentWeight"
+            :min="0"
+            :max="100"
+            :step="0.5"
+            style="width: 110px"
+          />
+        </div>
+        <div class="ratio-item">
+          <span class="ratio-name">期末权重</span>
+          <a-input-number
+            v-model:value="defaultDraft.finalWeight"
+            :min="0"
+            :max="100"
+            :step="0.5"
+            style="width: 110px"
+          />
+        </div>
+        <a-tag :color="defaultValid ? 'green' : 'red'">合计 {{ defaultSum }} / 100</a-tag>
+        <a-button type="primary" :loading="defaultSaving" @click="saveDefaultRatio">保存模板</a-button>
+      </div>
+    </a-card>
+
     <a-card title="课程统计" size="small" style="margin-bottom: 16px">
       <div class="toolbar">
         <a-select
@@ -204,5 +317,23 @@ function format(value) {
 .hint {
   color: rgba(0, 0, 0, 0.45);
   font-size: 12px;
+}
+
+.ratio-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-bottom: 8px;
+}
+
+.ratio-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ratio-name {
+  color: rgba(0, 0, 0, 0.65);
 }
 </style>
