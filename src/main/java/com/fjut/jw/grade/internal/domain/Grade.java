@@ -60,6 +60,22 @@ public class Grade {
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
 
+    /** 作业成绩 0~100,可空;单列总分模式(未提供分项)下恒为 NULL */
+    @Column(name = "homework_score", precision = 5, scale = 1)
+    private BigDecimal homeworkScore;
+
+    /** 平时成绩 0~100,可空;单列总分模式下恒为 NULL */
+    @Column(name = "routine_score", precision = 5, scale = 1)
+    private BigDecimal routineScore;
+
+    /** 实验成绩 0~100,仅教师可写(6012);管理员代录单列总分,实验列锁定留空 */
+    @Column(name = "experiment_score", precision = 5, scale = 1)
+    private BigDecimal experimentScore;
+
+    /** 期末成绩 0~100,可空;单列总分模式下恒为 NULL */
+    @Column(name = "final_score", precision = 5, scale = 1)
+    private BigDecimal finalScore;
+
     /** 由数据库默认值与 ON UPDATE 维护,乐观锁依据(E-04 批量保存) */
     @Column(name = "updated_at", insertable = false, updatable = false)
     private LocalDateTime updatedAt;
@@ -138,6 +154,38 @@ public class Grade {
 
     public void setPublishedAt(LocalDateTime publishedAt) {
         this.publishedAt = publishedAt;
+    }
+
+    public BigDecimal getHomeworkScore() {
+        return homeworkScore;
+    }
+
+    public void setHomeworkScore(BigDecimal homeworkScore) {
+        this.homeworkScore = homeworkScore;
+    }
+
+    public BigDecimal getRoutineScore() {
+        return routineScore;
+    }
+
+    public void setRoutineScore(BigDecimal routineScore) {
+        this.routineScore = routineScore;
+    }
+
+    public BigDecimal getExperimentScore() {
+        return experimentScore;
+    }
+
+    public void setExperimentScore(BigDecimal experimentScore) {
+        this.experimentScore = experimentScore;
+    }
+
+    public BigDecimal getFinalScore() {
+        return finalScore;
+    }
+
+    public void setFinalScore(BigDecimal finalScore) {
+        this.finalScore = finalScore;
     }
 
     public LocalDateTime getUpdatedAt() {

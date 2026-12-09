@@ -1,0 +1,281 @@
+package com.fjut.jw.application.internal.application;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fjut.jw.application.internal.domain.ApplicationStatus;
+import com.fjut.jw.application.internal.domain.ApplicationType;
+import com.fjut.jw.application.internal.repository.ApplicationRepository;
+import com.fjut.jw.application.internal.repository.VenueBookingRepository;
+import com.fjut.jw.application.internal.web.dto.ApplicationSubmittedDto;
+import com.fjut.jw.shared.common.BusinessException;
+import com.fjut.jw.shared.common.ErrorCode;
+import com.fjut.jw.shared.security.CurrentUserDto;
+import com.fjut.jw.shared.security.CurrentUserService;
+import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.student.MajorApi;
+import com.fjut.jw.teacher.TeacherApi;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+
+/**
+ * 六类申请提交服务(D-10)。
+ * 申请人仅教师:管理员与学生发起统一 7004(接口层不拦角色,由本服务校验角色保证可达);
+ * 类型按 1 位类别码解析,非字典值 7001;payload 为各类型结构化 JSON,按类别 schema 校验,
+ * 必填字段缺失或格式非法统一 7002;X 类面向专业经 MajorApi 校验存在;
+ * C 类引用的占用账本必须存在、占用中且为本人 Y 类申请所产生(仅原申请人可撤)。
+ * 教学班存在性、场地冲突终检等留审核阶段(D-11 SchedulePort/CoursePort 校验),提交只做 schema 校验。
+ * 申请号由 ApplicationIdGenerator 生成,并发同流水主键冲突时重取流水重试(最多 3 次)。
+ */
+@Service
+public class ApplicationSubmitService {
+
+    /** 主键冲突重试上限:流水 3 位,同类型同日空间充足,3 次足够覆盖瞬时并发 */
+    private static final int ID_CONFLICT_RETRIES = 3;
+
+    private final CurrentUserService currentUserService;
+    private final TeacherApi teacherApi;
+    private final MajorApi majorApi;
+    private final ApplicationIdGenerator idGenerator;
+    private final VenueBookingRepository venueBookingRepository;
+    private final ApplicationRepository applicationRepository;
+    private final JdbcTemplate jdbcTemplate;
+
+    public ApplicationSubmitService(CurrentUserService currentUserService,
+                                    TeacherApi teacherApi,
+                                    MajorApi majorApi,
+                                    ApplicationIdGenerator idGenerator,
+                                    VenueBookingRepository venueBookingRepository,
+                                    ApplicationRepository applicationRepository,
+                                    JdbcTemplate jdbcTemplate) {
+        this.currentUserService = currentUserService;
+        this.teacherApi = teacherApi;
+        this.majorApi = majorApi;
+        this.idGenerator = idGenerator;
+        this.venueBookingRepository = venueBookingRepository;
+        this.applicationRepository = applicationRepository;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /**
+     * 提交申请:type 为 1 位类别码,payload 为对应类型的结构化 JSON。
+     * 写入采用 JdbcTemplate 原生 INSERT(String 主键实体 save() 对新号也会 persist,
+     * 但原生 INSERT 让主键冲突在同事务内语句级回滚,捕获后重试不影响事务)。
+     */
+    @Transactional
+    public ApplicationSubmittedDto submit(String typeCode, JsonNode payload) {
+        CurrentUserDto user = currentUserService.currentUser();
+        if (user.role() != Role.TEACHER) {
+            throw new BusinessException(ErrorCode.APPLICATION_APPLICANT_DENIED);
+        }
+        ApplicationType type = ApplicationType.fromCode(typeCode);
+        if (type == null) {
+            throw new BusinessException(ErrorCode.APPLICATION_TYPE_INVALID);
+        }
+        if (payload == null || payload.isNull() || payload.isMissingNode() || !payload.isObject()) {
+            throw new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING, "申请内容 payload 缺失");
+        }
+        String applicantNo = teacherApi.getBasic(user.refId()).teacherNo();
+        validatePayload(type, payload, applicantNo);
+
+        DuplicateKeyException lastConflict = null;
+        for (int attempt = 0; attempt < ID_CONFLICT_RETRIES; attempt++) {
+            String appId = idGenerator.nextId(type, LocalDate.now());
+            try {
+                jdbcTemplate.update(
+                        "INSERT INTO application (app_id, type, applicant_id, payload, status) VALUES (?, ?, ?, ?, ?)",
+                        appId, type.code(), applicantNo, payload.toString(),
+                        ApplicationStatus.PENDING.value());
+                return new ApplicationSubmittedDto(appId, type.code(), ApplicationStatus.PENDING.value());
+            } catch (DuplicateKeyException conflict) {
+                lastConflict = conflict;
+            }
+        }
+        throw new BusinessException(ErrorCode.APPLICATION_SIDE_EFFECT_FAILED,
+                "申请号生成连续冲突,请重试(" + lastConflict.getMessage() + ")");
+    }
+
+    /** 按类别分发 schema 校验 */
+    private void validatePayload(ApplicationType type, JsonNode payload, String applicantNo) {
+        switch (type) {
+            case NEW_COURSE -> validateNewCourse(payload);
+            case RESCHEDULE -> validateReschedule(payload);
+            case VENUE_BOOKING -> validateVenueBooking(payload);
+            case VENUE_CANCEL -> validateVenueCancel(payload, applicantNo);
+            case GRADE_RETURN -> validateGradeReturn(payload);
+            case PROFILE_UPDATE -> validateProfileUpdate(payload);
+        }
+    }
+
+    /**
+     * X 新开课:课程名/性质码/学时/学分/面向专业(逐项校验存在)/开课学期。
+     */
+    private void validateNewCourse(JsonNode payload) {
+        requireText(payload, "courseName");
+        requireText(payload, "natureCode");
+        requirePositiveNumber(payload, "hours");
+        requirePositiveNumber(payload, "credits");
+        JsonNode majors = payload.get("majors");
+        if (majors == null || !majors.isArray() || majors.isEmpty()) {
+            throw missing("majors");
+        }
+        for (JsonNode major : majors) {
+            String majorNo = requireTextElement(major);
+            if (majorApi.getByNo(majorNo) == null) {
+                throw new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING,
+                        "面向专业不存在: " + majorNo);
+            }
+        }
+        requireText(payload, "semester");
+    }
+
+    /**
+     * T 调停课:教学班 + 原课(星期+起始节次)必填;现课可空(null=纯停课),
+     * 非空时同为对象且含星期与起始节次;理由必填。
+     */
+    private void validateReschedule(JsonNode payload) {
+        requirePositiveLong(payload, "teachingClassId");
+        JsonNode original = requireObject(payload, "original");
+        requireIntRange(original, "weekday", 1, 7);
+        requireIntRange(original, "startPeriod", 1, 10);
+        JsonNode replacement = payload.get("replacement");
+        if (replacement != null && !replacement.isNull()) {
+            if (!replacement.isObject()) {
+                throw missing("replacement");
+            }
+            requireIntRange(replacement, "weekday", 1, 7);
+            requireIntRange(replacement, "startPeriod", 1, 10);
+        }
+        requireText(payload, "reason");
+    }
+
+    /**
+     * Y 场地预约:场地编号/日期(yyyy-MM-dd)/起止节次(1~10 且不倒置)/理由。
+     */
+    private void validateVenueBooking(JsonNode payload) {
+        requireText(payload, "venueId");
+        String bookDate = requireText(payload, "bookDate");
+        try {
+            LocalDate.parse(bookDate);
+        } catch (DateTimeParseException e) {
+            throw missing("bookDate");
+        }
+        int start = requireIntRange(payload, "startPeriod", 1, 10);
+        int end = requireIntRange(payload, "endPeriod", 1, 10);
+        if (start > end) {
+            throw missing("endPeriod");
+        }
+        requireText(payload, "reason");
+    }
+
+    /**
+     * C 场地撤销:bookingId 必填,引用的占用必须存在、占用中,
+     * 且归属于本人提交的 Y 类申请(仅原申请人可撤,管理员不可代撤)。
+     */
+    private void validateVenueCancel(JsonNode payload, String applicantNo) {
+        long bookingId = requirePositiveLong(payload, "bookingId");
+        var booking = venueBookingRepository.findById(bookingId)
+                .filter(b -> "ACTIVE".equals(b.getStatus()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING,
+                        "引用的场地占用不存在或已撤销"));
+        String sourceApplicant = applicationRepository.findById(booking.getAppId())
+                .map(application -> application.getApplicantId())
+                .orElse(null);
+        if (!applicantNo.equals(sourceApplicant)) {
+            throw new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING,
+                    "仅原申请人可撤销场地占用");
+        }
+    }
+
+    /**
+     * R 成绩提交返回:教学班 + 理由。
+     */
+    private void validateGradeReturn(JsonNode payload) {
+        requirePositiveLong(payload, "teachingClassId");
+        requireText(payload, "reason");
+    }
+
+    /**
+     * M 个人信息修改:字段变更数组(每项 field+newValue)+理由;
+     * 允许变更的字段白名单由审核副作用 ProfilePort 落地时界定(D-11),提交只校验结构。
+     */
+    private void validateProfileUpdate(JsonNode payload) {
+        JsonNode fields = payload.get("fields");
+        if (fields == null || !fields.isArray() || fields.isEmpty()) {
+            throw missing("fields");
+        }
+        for (JsonNode item : fields) {
+            if (!item.isObject()) {
+                throw missing("fields");
+            }
+            requireText(item, "field");
+            JsonNode newValue = item.get("newValue");
+            if (newValue == null || newValue.isNull()
+                    || (newValue.isTextual() && newValue.asText().isBlank())) {
+                throw missing("newValue");
+            }
+        }
+        requireText(payload, "reason");
+    }
+
+    /** 必填文本字段:缺失/null/非文本/空白统一 7002 */
+    private String requireText(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || !value.isTextual() || value.asText().isBlank()) {
+            throw missing(field);
+        }
+        return value.asText();
+    }
+
+    /** 数组元素本身必须是文本(majors 项) */
+    private String requireTextElement(JsonNode element) {
+        if (element == null || !element.isTextual() || element.asText().isBlank()) {
+            throw missing("majors");
+        }
+        return element.asText();
+    }
+
+    /** 必填正整数(teachingClassId/bookingId) */
+    private long requirePositiveLong(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || !value.canConvertToLong() || value.asLong() <= 0) {
+            throw missing(field);
+        }
+        return value.asLong();
+    }
+
+    /** 必填正数(学时/学分) */
+    private double requirePositiveNumber(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || !value.isNumber() || value.asDouble() <= 0) {
+            throw missing(field);
+        }
+        return value.asDouble();
+    }
+
+    /** 必填整数并限定取值范围(weekday 1~7,节次 1~10) */
+    private int requireIntRange(JsonNode node, String field, int min, int max) {
+        JsonNode value = node.get(field);
+        if (value == null || !value.isInt() || value.asInt() < min || value.asInt() > max) {
+            throw missing(field);
+        }
+        return value.asInt();
+    }
+
+    /** 必填对象字段(original) */
+    private JsonNode requireObject(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || !value.isObject()) {
+            throw missing(field);
+        }
+        return value;
+    }
+
+    private BusinessException missing(String field) {
+        return new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING,
+                "申请字段缺失或非法: " + field);
+    }
+}

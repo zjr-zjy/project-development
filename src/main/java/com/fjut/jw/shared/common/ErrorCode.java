@@ -82,12 +82,11 @@ public enum ErrorCode {
     GRADE_BATCH_TOO_LARGE(6007, "单次批量保存不能超过 100 条", HttpStatus.OK),
     GRADE_ENTRY_PERIOD_NOT_OPEN(6008, "当前不在成绩录入期内或录入期未配置", HttpStatus.OK),
     GRADE_NOT_PUBLISHED(6009, "成绩未发布,仅教师可修改未发布成绩", HttpStatus.OK),
-
-    // 6xxx 续段 成绩扩展(E 维护,A-12 登记)
-    GRADE_RATIO_LOCKED(6010, "成绩比例已锁定,不允许修改", HttpStatus.OK),
-    GRADE_ITEM_INVALID(6011, "分项成绩数据非法", HttpStatus.OK),
-    GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写", HttpStatus.OK),
-    GRADE_RATIO_NOT_100(6013, "分项比例合计不等于 100", HttpStatus.OK),
+    GRADE_RATIO_LOCKED(6010, "成绩比例已锁定,改动需走成绩提交返回申请", HttpStatus.OK),
+    GRADE_COMPONENT_INVALID(6011, "分项成绩非法或分项不完整", HttpStatus.OK),
+    GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写,管理员代录时实验列锁定留空", HttpStatus.OK),
+    GRADE_RATIO_SUM_INVALID(6013, "比例合计不等于 100", HttpStatus.OK),
+    // 6010~6013 由 A-12 预登记占位,E-12 实现后统一采用上方带引用命名的版本(A 占位行已去重)
 
     // 7xxx 申请(D 维护,A-12 登记,application 第七模块)
     APPLICATION_TYPE_INVALID(7001, "申请类型非法", HttpStatus.OK),
@@ -96,6 +95,7 @@ public enum ErrorCode {
     APPLICATION_APPLICANT_DENIED(7004, "管理员与学生不可发起申请,申请人仅限教师", HttpStatus.OK),
     APPLICATION_SIDE_EFFECT_FAILED(7005, "审核通过后的副作用执行失败", HttpStatus.OK),
     APPLICATION_ATTACHMENT_INVALID(7006, "附件超过大小限制或类型不允许", HttpStatus.OK),
+    APPLICATION_NOT_FOUND(7007, "申请不存在或不属于当前用户", HttpStatus.OK),
 
     // 9xxx 通用
     PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),

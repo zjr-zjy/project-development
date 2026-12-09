@@ -5,7 +5,9 @@ import com.fjut.jw.course.CourseBasicDto;
 import com.fjut.jw.enrollment.EnrollmentApi;
 import com.fjut.jw.enrollment.EnrollmentStudentDto;
 import com.fjut.jw.grade.internal.domain.Grade;
+import com.fjut.jw.grade.internal.domain.GradeRatio;
 import com.fjut.jw.grade.internal.domain.GradeStatus;
+import com.fjut.jw.grade.internal.infrastructure.GradeRatioRepository;
 import com.fjut.jw.grade.internal.infrastructure.GradeRepository;
 import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
@@ -37,15 +39,18 @@ public class GradePublishService {
     private final CourseApi courseApi;
     private final ObjectProvider<EnrollmentApi> enrollmentApiProvider;
     private final GradeRepository gradeRepository;
+    private final GradeRatioRepository gradeRatioRepository;
     private final GradeEntryPeriodService gradeEntryPeriodService;
 
     public GradePublishService(CourseApi courseApi,
                                ObjectProvider<EnrollmentApi> enrollmentApiProvider,
                                GradeRepository gradeRepository,
+                               GradeRatioRepository gradeRatioRepository,
                                GradeEntryPeriodService gradeEntryPeriodService) {
         this.courseApi = courseApi;
         this.enrollmentApiProvider = enrollmentApiProvider;
         this.gradeRepository = gradeRepository;
+        this.gradeRatioRepository = gradeRatioRepository;
         this.gradeEntryPeriodService = gradeEntryPeriodService;
     }
 
@@ -84,6 +89,21 @@ public class GradePublishService {
             grade.setPublishedAt(now);
             gradeRepository.save(grade);
         }
+        lockCourseRatio(course);
+    }
+
+    /**
+     * 比例随该课程成绩首次发布锁定(E-11):存在课程级比例行则置 locked=1,
+     * 之后改动返回 6010;无课程级行时不创建(避免一期旧课程号超 V7006 VARCHAR(7) 约束),
+     * 设置接口侧以"存在已发布成绩"兜底判定锁定。
+     */
+    private void lockCourseRatio(CourseBasicDto course) {
+        gradeRatioRepository.findById(course.courseNo()).ifPresent(ratio -> {
+            if (!Boolean.TRUE.equals(ratio.getLocked())) {
+                ratio.setLocked(Boolean.TRUE);
+                gradeRatioRepository.save(ratio);
+            }
+        });
     }
 
     /** 未完成:无成绩记录、待录入、或已录入但无分数 */
