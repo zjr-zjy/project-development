@@ -60,7 +60,8 @@ public enum ErrorCode {
     GRADE_ENTRY_PERIOD_NOT_OPEN(6008, "当前不在成绩录入期内或录入期未配置", HttpStatus.OK),
     GRADE_NOT_PUBLISHED(6009, "成绩未发布,仅教师可修改未发布成绩", HttpStatus.OK),
     GRADE_RATIO_LOCKED(6010, "成绩比例已锁定,改动需走成绩提交返回申请", HttpStatus.OK),
-    // 6011 分项成绩非法、6012 实验成绩仅教师可写,由 E-12 录入改造登记
+    GRADE_COMPONENT_INVALID(6011, "分项成绩非法或分项不完整", HttpStatus.OK),
+    GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写,管理员代录时实验列锁定留空", HttpStatus.OK),
     GRADE_RATIO_SUM_INVALID(6013, "比例合计不等于 100", HttpStatus.OK),
 
     // 9xxx 通用
