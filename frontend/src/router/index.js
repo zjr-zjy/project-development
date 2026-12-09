@@ -15,6 +15,8 @@ import StudentGrades from '../views/grade/StudentGrades.vue'
 import AdminGradeQuery from '../views/grade/AdminGradeQuery.vue'
 import AdminGradeStatistics from '../views/grade/AdminGradeStatistics.vue'
 
+import PlaceholderView from '../views/PlaceholderView.vue'
+
 const routes = [
   {
     path: '/login',
@@ -73,6 +75,36 @@ const routes = [
         name: 'admin-grade-statistics',
         component: AdminGradeStatistics,
         meta: { title: '成绩统计', roles: ['ADMIN', 'TEACHER'], owner: 'E' },
+      },
+      {
+        path: 'admin/venues',
+        name: 'venue-admin',
+        component: PlaceholderView,
+        meta: { title: '场地管理', roles: ['ADMIN'], owner: 'C' },
+      },
+      {
+        path: 'admin/schedules',
+        name: 'schedule-admin',
+        component: PlaceholderView,
+        meta: { title: '排课管理', roles: ['ADMIN'], owner: 'C' },
+      },
+      {
+        path: 'admin/master-data',
+        name: 'master-data',
+        component: PlaceholderView,
+        meta: { title: '主数据', roles: ['ADMIN'], owner: 'C' },
+      },
+      {
+        path: 'applications',
+        name: 'application-center',
+        component: PlaceholderView,
+        meta: { title: '申请中心', roles: ['TEACHER'], owner: 'D' },
+      },
+      {
+        path: 'my-timetable',
+        name: 'my-timetable',
+        component: PlaceholderView,
+        meta: { title: '我的课表', roles: ['STUDENT', 'TEACHER'], owner: 'C' },
       },
       {
         path: 'profile',
