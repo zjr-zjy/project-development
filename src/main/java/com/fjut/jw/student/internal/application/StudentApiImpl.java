@@ -54,4 +54,16 @@ public class StudentApiImpl implements StudentApi {
     public List<StudentRosterDto> listStudents(String className, String majorNo, Integer gradeYear) {
         return studentService.listStudents(className, majorNo, gradeYear);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public StudentRosterDto getRosterByStudentNo(String studentNo) {
+        if (studentNo == null || studentNo.isBlank()) {
+            return null;
+        }
+        return repository.findByStudentNo(studentNo)
+                .map(s -> new StudentRosterDto(String.valueOf(s.getId()), s.getStudentNo(),
+                        s.getName(), s.getClassName(), s.getMajor(), s.getGradeYear()))
+                .orElse(null);
+    }
 }

@@ -148,6 +148,21 @@ public class TeacherService {
     }
 
     /**
+     * 按工号查在职教师(C-12 扩展,教师课表身份映射):不存在或已停用返回 null,不抛异常。
+     */
+    @Transactional(readOnly = true)
+    public TeacherOptionDto getByTeacherNo(String teacherNo) {
+        if (!hasText(teacherNo)) {
+            return null;
+        }
+        return repository.findAll().stream()
+                .filter(t -> teacherNo.equals(t.getTeacherNo()) && "在职".equals(t.getStatus()))
+                .findFirst()
+                .map(t -> new TeacherOptionDto(t.getId(), t.getTeacherNo(), t.getName(), t.getDepartment()))
+                .orElse(null);
+    }
+
+    /**
      * 教师是否可用于任课(B-06):存在且在职;课程保存与开放选课前校验。
      */
     @Transactional(readOnly = true)
