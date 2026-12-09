@@ -6,6 +6,7 @@ import com.fjut.jw.shared.common.ErrorCode;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -52,6 +53,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/login", "/api/auth/csrf").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // A-14 二期权限矩阵:申请审核(APP_REVIEW)仅管理员;提交/撤回/附件/点名册/课表等
+                        // 新路径由 /api/** authenticated 兜底 + 业务层 @PreAuthorize 与数据级校验:
+                        // POST /api/applications 对登录用户放行,申请人仅教师由业务层返回 7004
+                        // (管理员/学生发起不被 URL 层拦截,是 7004 可达性的前提)。
+                        .requestMatchers(HttpMethod.POST, "/api/applications/*/review").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(e -> e
