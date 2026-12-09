@@ -82,6 +82,9 @@ class GradeReturnTest {
     private UserAccountRepository accountRepository;
 
     @Autowired
+    private com.fjut.jw.teacher.internal.repository.TeacherRepository teacherRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -113,9 +116,9 @@ class GradeReturnTest {
         createAccount("admin_e13", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e13", "Passw0rd");
 
-        teacherId = createTeacher("T2026951", "返回王老师");
-        teacherSession = login("T2026951", "026951");
-        teacherUser = new CurrentUserDto(-2L, "T2026951", "返回王老师", Role.TEACHER, teacherId);
+        teacherId = createTeacher("T2026973", "返回王老师");
+        teacherSession = login("T2026973", "026973");
+        teacherUser = new CurrentUserDto(-2L, "T2026973", "返回王老师", Role.TEACHER, teacherId);
         courseId = createCourse("GE9301", teacherId);
     }
 
@@ -128,8 +131,12 @@ class GradeReturnTest {
         }
         jdbcTemplate.update("DELETE FROM grade WHERE enrollment_id >= ?", TEST_ID_BASE);
         courseIds.forEach(courseRepository::deleteById);
-        teacherNos.forEach(no ->
-                accountRepository.findByUsername(no).ifPresent(accountRepository::delete));
+        teacherNos.forEach(no -> teacherRepository.findAll().stream()
+                .filter(t -> t.getTeacherNo().equals(no))
+                .forEach(teacherRepository::delete));
+        teacherNos.forEach(no -> accountRepository.findAll().stream()
+                .filter(a -> a.getUsername().equals(no))
+                .forEach(accountRepository::delete));
         usernames.forEach(username ->
                 accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
         accountRepository.findByUsername("admin_e13").ifPresent(accountRepository::delete);
