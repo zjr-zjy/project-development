@@ -12,6 +12,8 @@ import java.time.LocalDate;
 /**
  * 新增学生请求(FR-STU-01)。
  * 新增成功后在同一事务内调用 AccountApi.createLinkedAccount 创建关联账户(用户名=学号)。
+ * B-10 起支持学院号/专业号落关联(college_id/major_id),两编号同给或同缺;
+ * 提供编号时专业文本以主数据名称为准,导入通道强制提供,手工通道渐进接入(B-12 前端)。
  */
 public record StudentCreateRequest(
         @NotBlank @Size(max = 20) String studentNo,
@@ -22,5 +24,7 @@ public record StudentCreateRequest(
         @NotNull @Min(1900) @Max(2999) Integer gradeYear,
         @Pattern(regexp = "^$|1\\d{10}", message = "手机号格式不正确") String phone,
         @Size(max = 100) String email,
-        @NotNull LocalDate enrollDate) {
+        @NotNull LocalDate enrollDate,
+        @Pattern(regexp = "^$|\\d{2}", message = "学院号应为2位数字") String collegeNo,
+        @Pattern(regexp = "^$|\\d{4}", message = "专业号应为4位数字") String majorNo) {
 }
