@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -33,6 +34,9 @@ class ApplicationIdGeneratorTest {
 
     @Autowired
     private ApplicationRepository applicationRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private final List<String> createdAppIds = new ArrayList<>();
 
@@ -92,7 +96,10 @@ class ApplicationIdGeneratorTest {
     void duplicateAppIdRejectedByPrimaryKey() {
         saveApplication(ApplicationType.VENUE_BOOKING, "SQY991231001");
         // SQ 号唯一由 app_id 主键兜底:重复申请号插入被拒
-        assertThatThrownBy(() -> saveApplication(ApplicationType.VENUE_BOOKING, "SQY991231001"))
+        // (String 主键实体的 save() 对已存在 appId 走 merge 不触发 INSERT,故用原生 INSERT 验证约束)
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO application (app_id, type, applicant_id, payload) VALUES (?, ?, ?, ?)",
+                "SQY991231001", "Y", "T01001", "{\"reason\":\"dup\"}"))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

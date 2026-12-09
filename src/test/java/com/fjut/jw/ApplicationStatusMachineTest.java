@@ -153,8 +153,8 @@ class ApplicationStatusMachineTest {
     void payloadJsonRoundTripsAndMigrationTablesWritable() {
         Application application = savePending();
         Application loaded = applicationRepository.findById(application.getAppId()).orElseThrow();
-        // payload JSON 列按字符串读写往返一致
-        assertThat(loaded.getPayload()).contains("\"replacement\":null");
+        // payload JSON 列按字符串读写往返一致(MySQL 归一化后冒号带空格,先去空格再比对)
+        assertThat(loaded.getPayload().replace(" ", "")).contains("\"replacement\":null");
 
         // attachment 表落地:仅 M 类允许附件的实体对齐
         Attachment attachment = new Attachment();
