@@ -155,4 +155,67 @@ class RoleAccessMatrixTest {
                     .andExpect(jsonPath("$.code").value(0));
         }
     }
+
+    // ===== A-14 二期权限矩阵 =====
+    // 语义约定:新路径 URL 层仅做"登录放行/管理限定",业务角色校验在业务层
+    // (D-10 申请人仅教师 7004、D-11 审核、C-12/C-13 课表与日历);业务实现交付前
+    // 放行路径返回 404(沿用一期"404 证明已放行"口径)。
+
+    @Test
+    void anonymous_applicationPaths_return401() throws Exception {
+        mockMvc.perform(post("/api/applications").with(csrf().asHeader()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(1004));
+        mockMvc.perform(post("/api/applications/1/review").with(csrf().asHeader()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(1004));
+    }
+
+    @Test
+    void anonymous_scheduleAndRosterPaths_return401() throws Exception {
+        mockMvc.perform(get("/api/schedules/student"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(1004));
+        mockMvc.perform(get("/api/teaching-classes/1/roster"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(1004));
+    }
+
+    @Test
+    void applicationSubmit_urlLayerPassesTeacherStudentAdmin() throws Exception {
+        createAccount("tea_a14_1", Role.TEACHER);
+        createAccount("stu_a14_1", Role.STUDENT);
+        createAccount("adm_a14_1", Role.ADMIN);
+        // 提交申请对登录角色全部放行(URL 层不拦):业务未交付前 404;
+        // D-10 交付后教师成功、管理员/学生由业务层返回 7004(申请人仅教师)
+        for (String username : List.of("tea_a14_1", "stu_a14_1", "adm_a14_1")) {
+            mockMvc.perform(post("/api/applications")
+                            .session(login(username))
+                            .with(csrf().asHeader()))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void applicationReview_adminOnlyAtUrlLayer() throws Exception {
+        createAccount("tea_a14_2", Role.TEACHER);
+        createAccount("stu_a14_2", Role.STUDENT);
+        createAccount("adm_a14_2", Role.ADMIN);
+        // 学生/教师审核 -> URL 层 403(APP_REVIEW 仅管理员)
+        mockMvc.perform(post("/api/applications/1/review")
+                        .session(login("stu_a14_2"))
+                        .with(csrf().asHeader()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1005));
+        mockMvc.perform(post("/api/applications/1/review")
+                        .session(login("tea_a14_2"))
+                        .with(csrf().asHeader()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1005));
+        // 管理员放行至业务层(业务未交付前 404)
+        mockMvc.perform(post("/api/applications/1/review")
+                        .session(login("adm_a14_2"))
+                        .with(csrf().asHeader()))
+                .andExpect(status().isNotFound());
+    }
 }
