@@ -8,8 +8,10 @@ import com.fjut.jw.grade.AdminModifyResultDto;
 import com.fjut.jw.grade.GradeRosterItemDto;
 import com.fjut.jw.grade.internal.domain.Grade;
 import com.fjut.jw.grade.internal.domain.GradeChangeLog;
+import com.fjut.jw.grade.internal.domain.GradeRatio;
 import com.fjut.jw.grade.internal.domain.GradeStatus;
 import com.fjut.jw.grade.internal.infrastructure.GradeChangeLogRepository;
+import com.fjut.jw.grade.internal.infrastructure.GradeRatioRepository;
 import com.fjut.jw.grade.internal.infrastructure.GradeRepository;
 import com.fjut.jw.grade.internal.web.dto.AdminModifyRequest;
 import com.fjut.jw.grade.internal.web.dto.BatchGradeRequest;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -31,10 +34,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 成绩录入与批量保存(角色 E,E-04,预开发)。
+ * 成绩录入与批量保存(角色 E,E-04;E-12 分项改造)。
  * 名单以 EnrollmentApi.listActiveStudents(D-01 冻结契约)为主数据左连接成绩记录;
  * 批量保存逐条校验(记录归属/已发布/选课有效/成绩范围/乐观锁版本)后单事务提交,任一条失败整批回滚;
  * 录入同步换算绩点(59.9→0、60→1.0、100→4.0 封顶);缺考/缓考由教师显式标记,不参与绩点。
+ * E-12 分项模式:条目提供四分项(作业/平时/实验/期末,全项必填)时按课程比例加权计算总评并
+ * 四舍五入取整,比例取课程级配置、未配置时回落 DEFAULT 默认模板;实验分项仅教师可写(6012),
+ * 管理员代录走单列总分模式,实验列锁定留空;仅提供 score 的条目保持一期单列模式并清空分项列。
  *
  * 联调说明(E-04 预开发):
  * (1) EnrollmentApi 实现由 D-05 交付,当前以 ObjectProvider 延迟解析,bean 缺失时名单与批量保存
@@ -50,6 +56,8 @@ public class GradeService {
     /** 百分制边界 */
     private static final BigDecimal MIN_SCORE = BigDecimal.ZERO;
     private static final BigDecimal MAX_SCORE = new BigDecimal("100");
+    /** 加权求和的分母 */
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
     /** 缺考/缓考标记值,与 V6001 CHECK 约束一致 */
     private static final String STATUS_ABSENT = "缺考";
     private static final String STATUS_DEFERRED = "缓考";
@@ -59,17 +67,20 @@ public class GradeService {
     private final CourseApi courseApi;
     private final GradeRepository gradeRepository;
     private final GradeChangeLogRepository gradeChangeLogRepository;
+    private final GradeRatioRepository gradeRatioRepository;
     private final GpaService gpaService;
 
     public GradeService(ObjectProvider<EnrollmentApi> enrollmentApiProvider,
                         CourseApi courseApi,
                         GradeRepository gradeRepository,
                         GradeChangeLogRepository gradeChangeLogRepository,
+                        GradeRatioRepository gradeRatioRepository,
                         GpaService gpaService) {
         this.enrollmentApiProvider = enrollmentApiProvider;
         this.courseApi = courseApi;
         this.gradeRepository = gradeRepository;
         this.gradeChangeLogRepository = gradeChangeLogRepository;
+        this.gradeRatioRepository = gradeRatioRepository;
         this.gpaService = gpaService;
     }
 
@@ -96,7 +107,7 @@ public class GradeService {
      */
     @Transactional
     public List<GradeRosterItemDto> batchSave(Long courseId, BatchGradeRequest request, CurrentUserDto user) {
-        requireOwnedCourse(courseId, user);
+        CourseBasicDto course = requireOwnedCourse(courseId, user);
         EnrollmentApi enrollmentApi = requireEnrollmentApi();
         List<BatchGradeItem> items = request.items();
         if (items.size() > BATCH_LIMIT) {
@@ -106,8 +117,17 @@ public class GradeService {
         for (BatchGradeItem item : items) {
             Grade grade = requireOwnedGrade(item, courseId);
             requireEditableAndActive(grade, enrollmentApi, courseId);
-            BigDecimal newScore = resolveScore(item);
-            String newStatus = resolveStatus(item, newScore);
+            BigDecimal newScore;
+            String newStatus;
+            if (item.hasAnyComponent()) {
+                newScore = resolveComponentScore(item, user, course.courseNo());
+                newStatus = STATUS_ENTERED;
+                applyComponents(grade, item);
+            } else {
+                newScore = resolveScore(item);
+                newStatus = resolveStatus(item, newScore);
+                clearComponents(grade);
+            }
             // 乐观锁版本:与库内 updated_at 秒级比对(6004),避免覆盖他人修改
             LocalDateTime stored = grade.getUpdatedAt();
             if (stored == null || !stored.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
@@ -206,6 +226,68 @@ public class GradeService {
             throw new BusinessException(ErrorCode.GRADE_ENROLLMENT_INACTIVE,
                     "选课已失效,不能录入成绩: gradeId=" + grade.getId());
         }
+    }
+
+    /**
+     * 分项模式解析(E-12):四分项全项必填(6011),各分项 0~100(6011),
+     * 实验分项仅教师可写(6012,管理员代录走单列总分、实验列锁定留空),
+     * 按课程比例加权计算总评并四舍五入取整;比例取课程级配置,未配置回落 DEFAULT 默认模板。
+     */
+    private BigDecimal resolveComponentScore(BatchGradeItem item, CurrentUserDto user, String courseNo) {
+        if (item.score() != null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "gradeId=" + item.gradeId() + " 总评与分项不能同时提供");
+        }
+        if (STATUS_ABSENT.equals(item.status()) || STATUS_DEFERRED.equals(item.status())) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "gradeId=" + item.gradeId() + " 缺考/缓考标记不能与分项同时提供");
+        }
+        if (!item.hasAllComponents()) {
+            throw new BusinessException(ErrorCode.GRADE_COMPONENT_INVALID,
+                    "gradeId=" + item.gradeId() + " 分项不完整,作业/平时/实验/期末四项均需提供");
+        }
+        if (user.role() != Role.TEACHER) {
+            throw new BusinessException(ErrorCode.GRADE_EXPERIMENT_TEACHER_ONLY,
+                    "实验成绩仅教师可写: gradeId=" + item.gradeId());
+        }
+        checkComponentRange(item.homeworkScore(), "作业", item.gradeId());
+        checkComponentRange(item.routineScore(), "平时", item.gradeId());
+        checkComponentRange(item.experimentScore(), "实验", item.gradeId());
+        checkComponentRange(item.finalScore(), "期末", item.gradeId());
+        GradeRatio ratio = gradeRatioRepository.findById(courseNo)
+                .or(() -> gradeRatioRepository.findById(GradeRatio.DEFAULT_TEMPLATE_ID))
+                .orElseThrow(() -> new BusinessException(ErrorCode.GRADE_COMPONENT_INVALID,
+                        "课程比例与默认模板均未配置,无法计算加权总评: courseNo=" + courseNo));
+        return item.homeworkScore().multiply(ratio.getHomeworkWeight())
+                .add(item.routineScore().multiply(ratio.getRoutineWeight()))
+                .add(item.experimentScore().multiply(ratio.getExperimentWeight()))
+                .add(item.finalScore().multiply(ratio.getFinalWeight()))
+                .divide(HUNDRED, 2, RoundingMode.HALF_UP)
+                .setScale(0, RoundingMode.HALF_UP);
+    }
+
+    /** 单个分项 0~100 越界校验(6011) */
+    private void checkComponentRange(BigDecimal component, String label, String gradeIdLabel) {
+        if (component.compareTo(MIN_SCORE) < 0 || component.compareTo(MAX_SCORE) > 0) {
+            throw new BusinessException(ErrorCode.GRADE_COMPONENT_INVALID,
+                    label + "分项必须在 0~100 之间: gradeId=" + gradeIdLabel);
+        }
+    }
+
+    /** 分项模式:四分项写入实体 */
+    private void applyComponents(Grade grade, BatchGradeItem item) {
+        grade.setHomeworkScore(item.homeworkScore());
+        grade.setRoutineScore(item.routineScore());
+        grade.setExperimentScore(item.experimentScore());
+        grade.setFinalScore(item.finalScore());
+    }
+
+    /** 单列总分/缺考/缓考:清空四分项列,防止残留历史分项 */
+    private void clearComponents(Grade grade) {
+        grade.setHomeworkScore(null);
+        grade.setRoutineScore(null);
+        grade.setExperimentScore(null);
+        grade.setFinalScore(null);
     }
 
     /**

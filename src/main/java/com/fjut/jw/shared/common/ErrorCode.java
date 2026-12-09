@@ -67,6 +67,10 @@ public enum ErrorCode {
     GRADE_BATCH_TOO_LARGE(6007, "单次批量保存不能超过 100 条", HttpStatus.OK),
     GRADE_ENTRY_PERIOD_NOT_OPEN(6008, "当前不在成绩录入期内或录入期未配置", HttpStatus.OK),
     GRADE_NOT_PUBLISHED(6009, "成绩未发布,仅教师可修改未发布成绩", HttpStatus.OK),
+    GRADE_RATIO_LOCKED(6010, "成绩比例已锁定,改动需走成绩提交返回申请", HttpStatus.OK),
+    GRADE_COMPONENT_INVALID(6011, "分项成绩非法或分项不完整", HttpStatus.OK),
+    GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写,管理员代录时实验列锁定留空", HttpStatus.OK),
+    GRADE_RATIO_SUM_INVALID(6013, "比例合计不等于 100", HttpStatus.OK),
 
     // 6xxx 续段 成绩扩展(E 维护,A-12 登记)
     GRADE_RATIO_LOCKED(6010, "成绩比例已锁定,不允许修改", HttpStatus.OK),
