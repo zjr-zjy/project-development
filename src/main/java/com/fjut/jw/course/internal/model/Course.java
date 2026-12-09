@@ -66,6 +66,21 @@ public class Course {
     @Column
     private String description;
 
+    /**
+     * 教学班号(C-10):学期-学院号-专业号-序号,如 2026-2027-1-01-0101-2;
+     * 开课指定学院与专业时由应用层生成,创建后不可修改;一期存量课程为 NULL,唯一键允许多行 NULL。
+     */
+    @Column(name = "teaching_class_no", length = 40)
+    private String teachingClassNo;
+
+    /** 开课学院主键(C-10),引用 student.college.id,应用层校验,不设跨模块外键 */
+    @Column(name = "college_id")
+    private Long collegeId;
+
+    /** 面向专业主键(C-10),引用 student.major.id,应用层校验,不设跨模块外键 */
+    @Column(name = "major_id")
+    private Long majorId;
+
     /** 由数据库默认值与 ON UPDATE 维护 */
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -163,6 +178,30 @@ public class Course {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getTeachingClassNo() {
+        return teachingClassNo;
+    }
+
+    public void setTeachingClassNo(String teachingClassNo) {
+        this.teachingClassNo = teachingClassNo;
+    }
+
+    public Long getCollegeId() {
+        return collegeId;
+    }
+
+    public void setCollegeId(Long collegeId) {
+        this.collegeId = collegeId;
+    }
+
+    public Long getMajorId() {
+        return majorId;
+    }
+
+    public void setMajorId(Long majorId) {
+        this.majorId = majorId;
     }
 
     public LocalDateTime getCreatedAt() {

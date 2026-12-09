@@ -18,6 +18,21 @@ public interface CourseRepository extends JpaRepository<Course, Long>, JpaSpecif
     boolean existsByCourseNoAndSemester(String courseNo, String semester);
 
     /**
+     * 教学班号序号生成(C-10):统计同学期同学院同专业前缀(含尾分隔符)的已有班数,
+     * 序号 = 计数 + 1;课程不物理删除,计数与最大序号等价;唯一键 uk_course_teaching_class_no 为并发兜底。
+     */
+    long countByTeachingClassNoStartingWith(String prefix);
+
+    /**
+     * K 规则课程号流水(C-10):统计同学期同"K+学院号+性质码"前缀的已有课程数,
+     * 流水号 = 计数 + 1,按学期重计;课程号跨学期可复用(uk_course_no_semester 含学期)。
+     */
+    @Query("SELECT COUNT(c) FROM Course c"
+            + " WHERE c.courseNo LIKE CONCAT(:prefix, '%') AND c.semester = :semester")
+    long countByCourseNoPrefixAndSemester(@Param("prefix") String prefix,
+                                          @Param("semester") String semester);
+
+    /**
      * 原子占用 1 个名额:课程必须为开放选课且有余量。
      *
      * @return 影响行数,1 表示占用成功,0 表示已满或课程不在开放状态

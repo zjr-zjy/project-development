@@ -18,6 +18,10 @@ import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.common.PageResult;
 import com.fjut.jw.shared.ports.EnrollmentStatsPort;
+import com.fjut.jw.student.CollegeApi;
+import com.fjut.jw.student.CollegeDto;
+import com.fjut.jw.student.MajorApi;
+import com.fjut.jw.student.MajorDto;
 import com.fjut.jw.teacher.TeacherApi;
 import com.fjut.jw.teacher.TeacherBasicDto;
 import com.fjut.jw.teacher.TeacherOptionDto;
@@ -40,6 +44,9 @@ import java.util.List;
  * "课程编号 + 学期"为业务唯一键,冲突返回 4001;学分 0.5~10、学时正整数不合法返回 4005;
  * 任课教师必须为在职教师,不可用返回 4004(通过 TeacherApi 校验,不直接查询 teacher 表);
  * 课程编号与学期创建后不可修改;课程不物理删除,停用由 C-03 状态机提供。
+ * C-10 扩展:courseNo 可选,为空时按 K 规则自动生成(须指定开课学院,课程性质映射性质码);
+ * collegeId 可单独指定,majorId 须与学院同时指定并校验归属(9000),齐备时生成教学班号
+ * (学期-学院号-专业号-序号);教学班号/学院/专业创建后不可修改;均不指定则保持一期存量形态。
  */
 @Service
 public class CourseService {
@@ -50,29 +57,71 @@ public class CourseService {
     private final CourseRepository repository;
     private final TeacherApi teacherApi;
     private final EnrollmentStatsPort enrollmentStatsPort;
+    private final CollegeApi collegeApi;
+    private final MajorApi majorApi;
+    private final CourseCodeService courseCodeService;
 
     public CourseService(CourseRepository repository, TeacherApi teacherApi,
-                         EnrollmentStatsPort enrollmentStatsPort) {
+                         EnrollmentStatsPort enrollmentStatsPort,
+                         CollegeApi collegeApi, MajorApi majorApi,
+                         CourseCodeService courseCodeService) {
         this.repository = repository;
         this.teacherApi = teacherApi;
         this.enrollmentStatsPort = enrollmentStatsPort;
+        this.collegeApi = collegeApi;
+        this.majorApi = majorApi;
+        this.courseCodeService = courseCodeService;
     }
 
     /**
-     * 新增课程(FR-CRS-01):初始状态待开放,selected_count 归零。
+     * 新增课程(FR-CRS-01,C-10 扩展):初始状态待开放,selected_count 归零。
+     * courseNo 为空时按 K 规则生成(须有开课学院);collegeId 可单独指定(记录开课学院归口,
+     * 如公共基础课面向多专业);majorId 须与 collegeId 同时指定,校验存在与归属(9000),
+     * 两者齐备时生成教学班号(学期-学院号-专业号-序号);教学班号/学院/专业创建后不可修改。
      */
     @Transactional
     public Long create(CourseCreateRequest request) {
-        if (repository.existsByCourseNoAndSemester(request.courseNo(), request.semester())) {
+        CollegeDto college = null;
+        MajorDto major = null;
+        if (request.collegeId() != null) {
+            college = requireCollege(request.collegeId());
+        }
+        if (request.majorId() != null) {
+            if (college == null) {
+                throw new BusinessException(ErrorCode.PARAM_INVALID,
+                        "指定面向专业时须同时指定开课学院");
+            }
+            major = requireMajor(request.majorId(), request.collegeId());
+        }
+        String courseNo;
+        if (hasText(request.courseNo())) {
+            courseNo = request.courseNo().trim();
+        } else {
+            if (college == null) {
+                throw new BusinessException(ErrorCode.PARAM_INVALID,
+                        "课程编号为空时须指定开课学院,由 K 规则自动生成课程号");
+            }
+            courseNo = courseCodeService.nextCourseNo(request.semester(), college.collegeNo(),
+                    request.category());
+        }
+        if (repository.existsByCourseNoAndSemester(courseNo, request.semester())) {
             throw new BusinessException(ErrorCode.COURSE_NO_SEMESTER_EXISTS);
         }
         validateCreditsAndHours(request.credits(), request.hours());
         requireActiveTeacher(request.teacherId());
         Course course = new Course();
-        course.setCourseNo(request.courseNo());
+        course.setCourseNo(courseNo);
         applyFields(course, request.name(), request.credits(), request.hours(),
                 request.category(), request.capacity(), request.teacherId(), request.description());
         course.setSemester(request.semester());
+        if (college != null) {
+            course.setCollegeId(request.collegeId());
+            if (major != null) {
+                course.setMajorId(request.majorId());
+                course.setTeachingClassNo(courseCodeService.nextTeachingClassNo(request.semester(),
+                        college.collegeNo(), major.majorNo()));
+            }
+        }
         course = repository.save(course);
         return course.getId();
     }
@@ -134,7 +183,9 @@ public class CourseService {
                 course.getCredits(), course.getHours(), course.getCategory(), course.getSemester(),
                 course.getCapacity(), course.getSelectedCount(), remainingOf(course),
                 String.valueOf(course.getTeacherId()), teacher.name(), course.getStatus(),
-                course.getDescription(), course.getCreatedAt(), course.getUpdatedAt());
+                course.getDescription(), course.getTeachingClassNo(),
+                idToString(course.getCollegeId()), idToString(course.getMajorId()),
+                course.getCreatedAt(), course.getUpdatedAt());
     }
 
     /**
@@ -338,6 +389,29 @@ public class CourseService {
         }
     }
 
+    /** 开课学院存在性校验(C-10):经 CollegeApi 读取主数据,不存在返回 9000(无专用错误码) */
+    private CollegeDto requireCollege(Long collegeId) {
+        return collegeApi.listAll().stream()
+                .filter(c -> String.valueOf(collegeId).equals(c.id()))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID,
+                        "开课学院不存在:" + collegeId));
+    }
+
+    /** 面向专业存在性与归属校验(C-10):须属于指定学院,违规返回 9000(无专用错误码) */
+    private MajorDto requireMajor(Long majorId, Long collegeId) {
+        MajorDto major = majorApi.listAll().stream()
+                .filter(m -> String.valueOf(majorId).equals(m.id()))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID,
+                        "面向专业不存在:" + majorId));
+        if (!String.valueOf(collegeId).equals(major.collegeId())) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "面向专业与开课学院不匹配,须同属一个学院");
+        }
+        return major;
+    }
+
     private int remainingOf(Course course) {
         return course.getCapacity() - course.getSelectedCount();
     }
@@ -347,7 +421,14 @@ public class CourseService {
         return new CourseListDto(String.valueOf(course.getId()), course.getCourseNo(), course.getName(),
                 course.getCredits(), course.getHours(), course.getCategory(), course.getSemester(),
                 course.getCapacity(), course.getSelectedCount(), remainingOf(course),
-                String.valueOf(course.getTeacherId()), teacher.name(), course.getStatus());
+                String.valueOf(course.getTeacherId()), teacher.name(), course.getStatus(),
+                course.getTeachingClassNo(), idToString(course.getCollegeId()),
+                idToString(course.getMajorId()));
+    }
+
+    /** LA-01 契约:主键 id 以字符串返回,可空列保持 null */
+    private String idToString(Long id) {
+        return id == null ? null : String.valueOf(id);
     }
 
     private String blankToNull(String value) {

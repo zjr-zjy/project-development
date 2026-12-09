@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 
 /**
  * 课程详情项(FR-CRS-02):列表字段 + 课程简介与创建/更新时间。
+ * C-10 扩展:teachingClassNo/collegeId/majorId 为开课时生成的教学班信息,一期存量课程为 null。
  */
 public record CourseDetailDto(
         String id,
@@ -21,6 +22,9 @@ public record CourseDetailDto(
         String teacherName,
         String status,
         String description,
+        String teachingClassNo,
+        String collegeId,
+        String majorId,
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {
 }
