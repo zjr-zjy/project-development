@@ -53,7 +53,8 @@ class CourseExtensionTest {
     /** 本测试类固定课程编号(含唯一键探测编号),重跑前先清理残留,保证幂等 */
     private static final List<String> FIXED_COURSE_NOS =
             List.of("CS210", "CS211", "CS212", "CS213", "CS214", "CS215", "K99X999");
-    private static final String FIXED_TEACHER_NO = "T2026410";
+    /** 01 学院空闲段(B-12 工号规则 T+学院位+流水,种子段为 T01001~T01080) */
+    private static final String FIXED_TEACHER_NO = "T01105";
 
     @Autowired
     private MockMvc mockMvc;
@@ -296,7 +297,7 @@ class CourseExtensionTest {
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":" + college01Id + "}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

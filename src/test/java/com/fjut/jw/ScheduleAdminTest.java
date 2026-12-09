@@ -59,8 +59,9 @@ class ScheduleAdminTest {
     private static final String SEMESTER = "2099-2098-1";
     private static final String SEMESTER_NO_CONFIG = "2099-2098-2";
     private static final String SEMESTER_NO_MASTER = "2099-2098-9";
-    private static final String FIXED_TEACHER_A = "T2026411";
-    private static final String FIXED_TEACHER_B = "T2026412";
+    /** 01 学院空闲段(B-12 工号规则 T+学院位+流水,种子段为 T01001~T01080) */
+    private static final String FIXED_TEACHER_A = "T01106";
+    private static final String FIXED_TEACHER_B = "T01107";
 
     @Autowired
     private MockMvc mockMvc;
@@ -89,6 +90,12 @@ class ScheduleAdminTest {
     @Autowired
     private UserAccountRepository accountRepository;
 
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    @Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    private String csCollegeId;
+
     @Autowired
     private PasswordEncoder passwordEncoder;
 
@@ -112,6 +119,10 @@ class ScheduleAdminTest {
         createSemesterMaster(SEMESTER_NO_CONFIG);
         createAccount("admin_c11", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_c11", "Passw0rd");
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                    .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
 
         // 学期配置(默认 10 节)经 C-09 API 创建
         mockMvc.perform(post("/api/semester-configs").session(adminSession)
@@ -419,7 +430,7 @@ class ScheduleAdminTest {
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
