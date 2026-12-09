@@ -3,8 +3,9 @@ package com.fjut.jw.shared.common;
 import org.springframework.http.HttpStatus;
 
 /**
- * 全系统错误码(LA-01 规范):
- * 1xxx 认证与账户,2xxx 学籍,3xxx 教师,4xxx 课程,5xxx 选课,6xxx 成绩,9xxx 通用。
+ * 全系统错误码(LA-01 规范;A-12 二期扩容):
+ * 1xxx 认证与账户,2xxx 学籍,3xxx 教师,4xxx 课程与排课场地,5xxx 选课,6xxx 成绩与成绩扩展,
+ * 7xxx 申请(application),9xxx 通用。
  * 业务失败返回 HTTP 200 且 code 非 0;1004 未认证 401,1005 越权 403,9001 系统异常 500。
  */
 public enum ErrorCode {
@@ -39,6 +40,13 @@ public enum ErrorCode {
     CREDITS_OR_HOURS_INVALID(4005, "学分或学时不合法", HttpStatus.OK),
     RECOUNT_FAILED(4007, "选课人数重算失败", HttpStatus.OK),
 
+    // 4xxx 续段 排课与场地(C 维护,A-12 登记)
+    VENUE_TIME_CONFLICT(4008, "场地在该时段已被占用", HttpStatus.OK),
+    TEACHER_TIME_CONFLICT(4009, "教师在该时段已有排课", HttpStatus.OK),
+    WEEK_PATTERN_INVALID(4010, "周次格式非法", HttpStatus.OK),
+    SCHEDULE_DEADLINE_PASSED(4011, "排课已截止,不允许调整", HttpStatus.OK),
+    SEMESTER_CONFIG_MISSING(4012, "学期配置缺失,请先维护学期主数据", HttpStatus.OK),
+
     // 5xxx 选课(D 维护)
     ENROLL_STUDENT_STATUS_DENIED(5001, "学籍状态非在读,无选课资格", HttpStatus.OK),
     ENROLL_CAPACITY_FULL(5002, "课程余量不足", HttpStatus.OK),
@@ -63,6 +71,20 @@ public enum ErrorCode {
     GRADE_COMPONENT_INVALID(6011, "分项成绩非法或分项不完整", HttpStatus.OK),
     GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写,管理员代录时实验列锁定留空", HttpStatus.OK),
     GRADE_RATIO_SUM_INVALID(6013, "比例合计不等于 100", HttpStatus.OK),
+
+    // 6xxx 续段 成绩扩展(E 维护,A-12 登记)
+    GRADE_RATIO_LOCKED(6010, "成绩比例已锁定,不允许修改", HttpStatus.OK),
+    GRADE_ITEM_INVALID(6011, "分项成绩数据非法", HttpStatus.OK),
+    GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写", HttpStatus.OK),
+    GRADE_RATIO_NOT_100(6013, "分项比例合计不等于 100", HttpStatus.OK),
+
+    // 7xxx 申请(D 维护,A-12 登记,application 第七模块)
+    APPLICATION_TYPE_INVALID(7001, "申请类型非法", HttpStatus.OK),
+    APPLICATION_CONTENT_MISSING(7002, "申请内容字段缺失", HttpStatus.OK),
+    APPLICATION_STATUS_NOT_PENDING(7003, "申请非待审核状态,不可操作", HttpStatus.OK),
+    APPLICATION_APPLICANT_DENIED(7004, "管理员与学生不可发起申请,申请人仅限教师", HttpStatus.OK),
+    APPLICATION_SIDE_EFFECT_FAILED(7005, "审核通过后的副作用执行失败", HttpStatus.OK),
+    APPLICATION_ATTACHMENT_INVALID(7006, "附件超过大小限制或类型不允许", HttpStatus.OK),
 
     // 9xxx 通用
     PARAM_INVALID(9000, "参数校验失败", HttpStatus.OK),

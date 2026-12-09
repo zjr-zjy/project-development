@@ -12,11 +12,17 @@ import java.util.List;
 @Service
 public class MenuService {
 
+    /**
+     * 二期菜单扩展(A-15):申请中心仅教师(管理员/学生无申请入口,发起申请业务层返回 7004);
+     * 场地管理/排课管理/主数据仅管理员;课表学生教师各一入口(三视角 C-12)。页面由 C/D/E 后续接入。
+     */
     private static final List<String> ADMIN_MENUS = List.of(
             "admin-users", "admin-students", "admin-teachers", "admin-courses",
-            "admin-enrollments", "admin-grades", "admin-grade-statistics");
-    private static final List<String> TEACHER_MENUS = List.of("my-courses", "grade-input");
-    private static final List<String> STUDENT_MENUS = List.of("my-courses", "my-grades");
+            "admin-enrollments", "admin-grades", "admin-grade-statistics",
+            "venue-admin", "schedule-admin", "master-data");
+    private static final List<String> TEACHER_MENUS = List.of(
+            "my-courses", "grade-input", "application-center", "my-timetable");
+    private static final List<String> STUDENT_MENUS = List.of("my-courses", "my-grades", "my-timetable");
 
     public List<String> menusFor(Role role) {
         return switch (role) {
