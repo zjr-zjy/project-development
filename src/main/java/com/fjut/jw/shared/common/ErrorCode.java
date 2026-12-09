@@ -37,6 +37,11 @@ public enum ErrorCode {
     SEMESTER_DATE_INVALID(2013, "学期起止日期或考试周配置不合法", HttpStatus.OK),
     SEMESTER_CURRENT_LOCKED(2014, "当前学期不可删除,请先切换当前学期标志", HttpStatus.OK),
 
+    // 2xxx 续段 学籍关联扩展(B 维护,B-10)
+    STUDENT_MAJOR_NOT_EXISTS(2015, "专业号不存在", HttpStatus.OK),
+    STUDENT_COLLEGE_NOT_EXISTS(2016, "学院号不存在", HttpStatus.OK),
+    STUDENT_COLLEGE_MAJOR_MISMATCH(2017, "学院号与专业号不匹配", HttpStatus.OK),
+
     // 3xxx 教师(B 维护)
     TEACHER_NO_EXISTS(3001, "工号已存在", HttpStatus.OK),
     TEACHER_NO_IMMUTABLE(3002, "工号不可修改", HttpStatus.OK),

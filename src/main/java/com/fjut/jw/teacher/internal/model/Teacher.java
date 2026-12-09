@@ -39,6 +39,10 @@ public class Teacher {
     @Column(nullable = false, length = 100)
     private String department;
 
+    /** 所属学院关联(college.id);存量按院系名回填,新数据自 B-12 教师学院归属 API 起强制(B-10) */
+    @Column(name = "college_id")
+    private Long collegeId;
+
     /** 任教范围或专业方向说明,首期文本 */
     @Column(length = 200)
     private String qualification;
@@ -102,6 +106,14 @@ public class Teacher {
 
     public void setDepartment(String department) {
         this.department = department;
+    }
+
+    public Long getCollegeId() {
+        return collegeId;
+    }
+
+    public void setCollegeId(Long collegeId) {
+        this.collegeId = collegeId;
     }
 
     public String getQualification() {

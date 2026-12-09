@@ -5,7 +5,11 @@ import com.fjut.jw.shared.audit.AuditApi;
 import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.student.internal.model.College;
+import com.fjut.jw.student.internal.model.Major;
 import com.fjut.jw.student.internal.model.Student;
+import com.fjut.jw.student.internal.repository.CollegeRepository;
+import com.fjut.jw.student.internal.repository.MajorRepository;
 import com.fjut.jw.student.internal.repository.StudentRepository;
 import com.fjut.jw.student.internal.web.dto.ImportErrorDto;
 import com.fjut.jw.student.internal.web.dto.ImportResultDto;
@@ -29,18 +33,19 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 学生批量导入(FR-STU-04,B-04):支持 XLSX 与 CSV,≤10MB、≤2000 行。
- * 流程:先全量校验(文件类型/表头/列数/必填/格式/文件内与库内学号唯一),
+ * 学生批量导入(FR-STU-04,B-04;B-10 模板扩展):支持 XLSX 与 CSV,≤10MB、≤2000 行。
+ * 流程:先全量校验(文件类型/表头/列数/必填/格式/文件内与库内学号唯一/学院号与专业号编号),
  * 任何错误返回完整行级清单且不写入;全部通过后在单事务中批量写入并逐个创建账户,任何一步失败整体回滚(异常带学号定位)。
+ * B-10 起学号按 12 位统一口径校验,新增学院号/专业号列按编号校验并强制落 college_id/major_id 关联。
  * 公式注入防护口径:XLSX 经 DataFormatter 按显示文本读取不解析公式;CSV 为纯文本原样入库;
  * 实际风险场景在"导出 CSV 后用 Excel 打开",由导出实现方在写 CSV 时对危险前缀转义(见 sanitize Javadoc)。
  */
 @Service
 public class StudentImportService {
 
-    /** 表头列(顺序即模板列顺序) */
+    /** 表头列(顺序即模板列顺序);B-10 起新增学院号/专业号两列,按编号校验落关联 */
     private static final String[] HEADERS = {
-            "学号", "姓名", "性别", "班级", "专业", "入学年份", "手机号", "邮箱", "入学日期"
+            "学号", "姓名", "性别", "班级", "专业", "学院号", "专业号", "入学年份", "手机号", "邮箱", "入学日期"
     };
     private static final int MAX_ROWS = 2000;
     private static final long MAX_SIZE = 10L * 1024 * 1024;
@@ -48,11 +53,16 @@ public class StudentImportService {
     private final StudentRepository repository;
     private final AccountApi accountApi;
     private final AuditApi auditApi;
+    private final CollegeRepository collegeRepository;
+    private final MajorRepository majorRepository;
 
-    public StudentImportService(StudentRepository repository, AccountApi accountApi, AuditApi auditApi) {
+    public StudentImportService(StudentRepository repository, AccountApi accountApi, AuditApi auditApi,
+                                CollegeRepository collegeRepository, MajorRepository majorRepository) {
         this.repository = repository;
         this.accountApi = accountApi;
         this.auditApi = auditApi;
+        this.collegeRepository = collegeRepository;
+        this.majorRepository = majorRepository;
     }
 
     /**
@@ -107,7 +117,7 @@ public class StudentImportService {
                 header.createCell(i).setCellValue(HEADERS[i]);
             }
             Row example = sheet.createRow(1);
-            String[] exampleCells = {"2024000001", "张示例", "男", "网工2401", "网络工程", "2024",
+            String[] exampleCells = {"202401031001", "张示例", "男", "网工2401", "网络工程", "01", "0103", "2024",
                     "13800000000", "example@school.edu", "2024-09-01"};
             for (int i = 0; i < exampleCells.length; i++) {
                 example.createCell(i).setCellValue(exampleCells[i]);
@@ -300,8 +310,10 @@ public class StudentImportService {
     }
 
     /**
-     * 行级校验:必填、格式、文件内与库内学号唯一;错误按行号+列名收集。
-     * 数据行列数不足 9 列时(KeLong 审查 S1)仅报结构性错误,不再按列索引取值,避免越界 500。
+     * 行级校验:必填、格式、文件内与库内学号唯一、学院号/专业号编号;错误按行号+列名收集。
+     * B-10 口径:学号 12 位纯数字且第 5~8 位为专业号;学院号/专业号必填且须存在于主数据,
+     * 两编号须相互匹配,专业文本须与专业号对应名称一致;全部通过后强制落关联。
+     * 数据行列数不足 11 列时(KeLong 审查 S1 口径延续)仅报结构性错误,不再按列索引取值,避免越界 500。
      */
     private void validateRow(int excelRow, String[] cells, Set<String> seenNos, List<ImportErrorDto> errors) {
         if (cells.length < HEADERS.length) {
@@ -314,15 +326,20 @@ public class StudentImportService {
         String gender = cells[2];
         String className = cells[3];
         String major = cells[4];
-        String gradeYear = cells[5];
-        String phone = cells[6];
-        String email = cells[7];
-        String enrollDate = cells[8];
+        String collegeNo = cells[5];
+        String majorNo = cells[6];
+        String gradeYear = cells[7];
+        String phone = cells[8];
+        String email = cells[9];
+        String enrollDate = cells[10];
 
         if (studentNo.isBlank()) {
             errors.add(new ImportErrorDto(excelRow, "学号", "学号不能为空"));
         } else if (studentNo.length() > 20) {
             errors.add(new ImportErrorDto(excelRow, "学号", "学号长度不能超过20"));
+        } else if (!studentNo.matches("\\d{12}")) {
+            // B-10 统一学号口径:12 位 = 入学年份(4)+专业号(4)+班次(1)+班内序号(3)
+            errors.add(new ImportErrorDto(excelRow, "学号", "学号应为12位数字(入学年份+专业号+班次+班内序号)"));
         } else if (!seenNos.add(studentNo)) {
             errors.add(new ImportErrorDto(excelRow, "学号", "文件内学号重复"));
         } else if (repository.existsByStudentNo(studentNo)) {
@@ -339,6 +356,38 @@ public class StudentImportService {
         }
         if (major.isBlank() || major.length() > 100) {
             errors.add(new ImportErrorDto(excelRow, "专业", "专业必填且不超过100字"));
+        }
+        // B-10 学院号/专业号按编号校验
+        College college = null;
+        if (collegeNo.isBlank()) {
+            errors.add(new ImportErrorDto(excelRow, "学院号", "学院号不能为空"));
+        } else if (!collegeNo.matches("\\d{2}")) {
+            errors.add(new ImportErrorDto(excelRow, "学院号", "学院号应为2位数字"));
+        } else {
+            college = collegeRepository.findByCollegeNo(collegeNo).orElse(null);
+            if (college == null) {
+                errors.add(new ImportErrorDto(excelRow, "学院号", "学院号不存在"));
+            }
+        }
+        Major majorRef = null;
+        if (majorNo.isBlank()) {
+            errors.add(new ImportErrorDto(excelRow, "专业号", "专业号不能为空"));
+        } else if (!majorNo.matches("\\d{4}")) {
+            errors.add(new ImportErrorDto(excelRow, "专业号", "专业号应为4位数字"));
+        } else {
+            majorRef = majorRepository.findByMajorNo(majorNo).orElse(null);
+            if (majorRef == null) {
+                errors.add(new ImportErrorDto(excelRow, "专业号", "专业号不存在"));
+            }
+        }
+        if (college != null && majorRef != null && !majorRef.getCollegeId().equals(college.getId())) {
+            errors.add(new ImportErrorDto(excelRow, "专业号", "学院号与专业号不匹配"));
+        }
+        if (majorRef != null && !major.isBlank() && !majorRef.getName().equals(major)) {
+            errors.add(new ImportErrorDto(excelRow, "专业", "专业与专业号不一致,应为[" + majorRef.getName() + "]"));
+        }
+        if (studentNo.matches("\\d{12}") && majorRef != null && !studentNo.substring(4, 8).equals(majorNo)) {
+            errors.add(new ImportErrorDto(excelRow, "学号", "学号第5~8位应与专业号一致"));
         }
         int year = 0;
         try {
@@ -373,10 +422,14 @@ public class StudentImportService {
         student.setGender(cells[2]);
         student.setClassName(cells[3]);
         student.setMajor(cells[4]);
-        student.setGradeYear(Integer.parseInt(cells[5]));
-        student.setPhone(cells[6].isBlank() ? null : cells[6]);
-        student.setEmail(cells[7].isBlank() ? null : cells[7]);
-        student.setEnrollDate(LocalDate.parse(cells[8]));
+        // 编号校验已通过,强制落 college_id/major_id 关联(B-10 新数据强制关联)
+        Major majorRef = majorRepository.findByMajorNo(cells[6]).orElseThrow();
+        student.setMajorId(majorRef.getId());
+        student.setCollegeId(majorRef.getCollegeId());
+        student.setGradeYear(Integer.parseInt(cells[7]));
+        student.setPhone(cells[8].isBlank() ? null : cells[8]);
+        student.setEmail(cells[9].isBlank() ? null : cells[9]);
+        student.setEnrollDate(LocalDate.parse(cells[10]));
         return student;
     }
 }
