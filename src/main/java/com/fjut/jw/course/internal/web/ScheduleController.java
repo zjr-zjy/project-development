@@ -1,10 +1,12 @@
 package com.fjut.jw.course.internal.web;
 
+import com.fjut.jw.course.internal.application.ScheduleQueryService;
 import com.fjut.jw.course.internal.application.ScheduleService;
 import com.fjut.jw.course.internal.web.dto.CreatedIdDto;
 import com.fjut.jw.course.internal.web.dto.ScheduleCreateRequest;
 import com.fjut.jw.course.internal.web.dto.ScheduleDto;
 import com.fjut.jw.course.internal.web.dto.ScheduleUpdateRequest;
+import com.fjut.jw.course.internal.web.dto.TimetableDto;
 import com.fjut.jw.shared.audit.Audited;
 import com.fjut.jw.shared.common.ApiResponse;
 import com.fjut.jw.shared.common.PageResult;
@@ -21,25 +23,29 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 排课管理接口(FR-A2-C05,C-11):为教学班安排时间槽与场地,全部仅管理员;
- * 三视角课表/空教室/教学日历对排课数据的消费在 C-12/C-13 于模块内部或课表 API 实现,不经本控制器;
- * SchedulePort(调停课/场地预约副作用)在 C-12 提供给 application 模块。
+ * 排课管理与课表接口(C-11/C-12):排课管理(增删改查)仅管理员;
+ * 三视角课表(FR-A2-C06,C-12)向本人开放——学生查本人、教师查本人、班级课表全部登录角色可查,
+ * 管理员可按学号/工号代查学生/教师课表;课表数据含节次时间映射(4012 与排课口径一致);
+ * SchedulePort(调停课/场地预约副作用)在 shared.ports 提供,D-11 副作用接线消费,不经本控制器。
  */
 @RestController
 @RequestMapping("/api/schedules")
-@PreAuthorize("hasRole('ADMIN')")
 public class ScheduleController {
 
     private final ScheduleService scheduleService;
+    private final ScheduleQueryService scheduleQueryService;
 
-    public ScheduleController(ScheduleService scheduleService) {
+    public ScheduleController(ScheduleService scheduleService,
+                              ScheduleQueryService scheduleQueryService) {
         this.scheduleService = scheduleService;
+        this.scheduleQueryService = scheduleQueryService;
     }
 
     /**
-     * 排课组合分页(C-11):教学班/学期/场地/星期过滤。
+     * 排课组合分页(C-11):教学班/学期/场地/星期过滤,仅管理员。
      */
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<PageResult<ScheduleDto>> list(
             @RequestParam(required = false) Long courseId,
             @RequestParam(required = false) String semester,
@@ -51,11 +57,45 @@ public class ScheduleController {
     }
 
     /**
-     * 排课详情(C-11)。
+     * 排课详情(C-11),仅管理员。
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<ScheduleDto> detail(@PathVariable Long id) {
         return ApiResponse.ok(scheduleService.getDetail(id));
+    }
+
+    /**
+     * 学生课表(C-12):学生查本人(会话身份),管理员可传 studentNo 代查;semester 必填。
+     */
+    @GetMapping("/student")
+    @PreAuthorize("hasAnyRole('ADMIN','STUDENT')")
+    public ApiResponse<TimetableDto> studentTimetable(
+            @RequestParam(required = false) String studentNo,
+            @RequestParam String semester) {
+        return ApiResponse.ok(scheduleQueryService.studentTimetable(studentNo, semester));
+    }
+
+    /**
+     * 教师课表(C-12):教师查本人(会话身份),管理员可传 teacherNo 代查;semester 必填。
+     */
+    @GetMapping("/teacher")
+    @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
+    public ApiResponse<TimetableDto> teacherTimetable(
+            @RequestParam(required = false) String teacherNo,
+            @RequestParam String semester) {
+        return ApiResponse.ok(scheduleQueryService.teacherTimetable(teacherNo, semester));
+    }
+
+    /**
+     * 班级课表(C-12):按班级聚合学生有效选课并集,全部登录角色可查;semester/className 必填。
+     */
+    @GetMapping("/class")
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<TimetableDto> classTimetable(
+            @RequestParam String className,
+            @RequestParam String semester) {
+        return ApiResponse.ok(scheduleQueryService.classTimetable(className, semester));
     }
 
     /**
@@ -63,6 +103,7 @@ public class ScheduleController {
      * 4012 学期主数据或节次配置缺失,9000 时段/场地参数非法。
      */
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     @Audited(action = "SCHEDULE_CREATE", objectType = "SCHEDULE")
     public ApiResponse<CreatedIdDto> create(@Valid @RequestBody ScheduleCreateRequest request) {
         return ApiResponse.ok(new CreatedIdDto(scheduleService.create(request)));
@@ -72,6 +113,7 @@ public class ScheduleController {
      * 编辑排课(C-11):教学班与学期不可修改;冲突判定排除自身行。
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     @Audited(action = "SCHEDULE_UPDATE", objectType = "SCHEDULE", objectId = "#id")
     public ApiResponse<Void> update(@PathVariable Long id,
                                     @Valid @RequestBody ScheduleUpdateRequest request) {
@@ -83,6 +125,7 @@ public class ScheduleController {
      * 删除排课(C-11):物理删除,调停课"纯停课"副作用复用本语义(SchedulePort,C-12)。
      */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     @Audited(action = "SCHEDULE_DELETE", objectType = "SCHEDULE", objectId = "#id")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         scheduleService.delete(id);

@@ -35,4 +35,9 @@ public class TeacherApiImpl implements TeacherApi {
     public boolean isActive(Long teacherId) {
         return teacherService.isActive(teacherId);
     }
+
+    @Override
+    public TeacherOptionDto getByTeacherNo(String teacherNo) {
+        return teacherService.getByTeacherNo(teacherNo);
+    }
 }
