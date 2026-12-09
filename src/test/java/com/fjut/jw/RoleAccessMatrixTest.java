@@ -123,24 +123,30 @@ class RoleAccessMatrixTest {
         mockMvc.perform(get("/api/auth/me").session(login("stu_a05_2")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("STUDENT"))
-                .andExpect(jsonPath("$.data.menus.length()").value(2))
+                .andExpect(jsonPath("$.data.menus.length()").value(3))
                 .andExpect(jsonPath("$.data.menus[0]").value("my-courses"))
-                .andExpect(jsonPath("$.data.menus[1]").value("my-grades"));
+                .andExpect(jsonPath("$.data.menus[1]").value("my-grades"))
+                .andExpect(jsonPath("$.data.menus[2]").value("my-timetable"));
 
         mockMvc.perform(get("/api/auth/me").session(login("tea_a05_2")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("TEACHER"))
-                .andExpect(jsonPath("$.data.menus.length()").value(2))
+                .andExpect(jsonPath("$.data.menus.length()").value(4))
                 .andExpect(jsonPath("$.data.menus[0]").value("my-courses"))
-                .andExpect(jsonPath("$.data.menus[1]").value("grade-input"));
+                .andExpect(jsonPath("$.data.menus[1]").value("grade-input"))
+                .andExpect(jsonPath("$.data.menus[2]").value("application-center"))
+                .andExpect(jsonPath("$.data.menus[3]").value("my-timetable"));
 
         mockMvc.perform(get("/api/auth/me").session(login("adm_a05_2")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("ADMIN"))
-                .andExpect(jsonPath("$.data.menus.length()").value(7))
+                .andExpect(jsonPath("$.data.menus.length()").value(10))
                 .andExpect(jsonPath("$.data.menus[0]").value("admin-users"))
                 .andExpect(jsonPath("$.data.menus[5]").value("admin-grades"))
-                .andExpect(jsonPath("$.data.menus[6]").value("admin-grade-statistics"));
+                .andExpect(jsonPath("$.data.menus[6]").value("admin-grade-statistics"))
+                .andExpect(jsonPath("$.data.menus[7]").value("venue-admin"))
+                .andExpect(jsonPath("$.data.menus[8]").value("schedule-admin"))
+                .andExpect(jsonPath("$.data.menus[9]").value("master-data"));
     }
 
     @Test
