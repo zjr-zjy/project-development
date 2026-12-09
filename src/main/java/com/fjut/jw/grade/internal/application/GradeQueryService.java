@@ -104,7 +104,9 @@ public class GradeQueryService {
                 .map(grade -> {
                     CourseBasicDto course = courses.get(grade.getCourseId());
                     return new MyGradeItemDto(course.courseNo(), course.name(), course.credits(),
-                            grade.getScore(), grade.getGradePoint(), grade.getStatus(), course.semester());
+                            grade.getScore(), grade.getGradePoint(), grade.getStatus(), course.semester(),
+                            grade.getHomeworkScore(), grade.getRoutineScore(),
+                            grade.getExperimentScore(), grade.getFinalScore());
                 })
                 .toList();
     }
@@ -155,7 +157,9 @@ public class GradeQueryService {
                     student.studentNo(), student.name(), student.className(),
                     course.courseNo(), course.name(), course.credits(),
                     grade.getScore(), grade.getGradePoint(), grade.getStatus(), grade.getPublishedAt(),
-                    course.semester(), grade.getUpdatedAt()));
+                    course.semester(), grade.getUpdatedAt(),
+                    grade.getHomeworkScore(), grade.getRoutineScore(),
+                    grade.getExperimentScore(), grade.getFinalScore()));
         }
         items.sort(Comparator
                 .comparing(AdminGradeItemDto::publishedAt,

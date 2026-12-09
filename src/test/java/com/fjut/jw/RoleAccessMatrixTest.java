@@ -192,14 +192,34 @@ class RoleAccessMatrixTest {
         createAccount("tea_a14_1", Role.TEACHER);
         createAccount("stu_a14_1", Role.STUDENT);
         createAccount("adm_a14_1", Role.ADMIN);
-        // 提交申请对登录角色全部放行(URL 层不拦):业务未交付前 404;
-        // D-10 交付后教师成功、管理员/学生由业务层返回 7004(申请人仅教师)
+        // 提交申请对登录角色全部放行(URL 层不拦);D-10 交付后业务层校验:
+        // 教师(角色通过,但 type=Z 非法)-> 7001;管理员/学生 -> 7004(申请人仅教师)
         for (String username : List.of("tea_a14_1", "stu_a14_1", "adm_a14_1")) {
             mockMvc.perform(post("/api/applications")
                             .session(login(username))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"type\":\"Z\",\"payload\":{}}")
                             .with(csrf().asHeader()))
-                    .andExpect(status().isNotFound());
+                    .andExpect(status().isOk());
         }
+        mockMvc.perform(post("/api/applications")
+                        .session(login("tea_a14_1"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"Z\",\"payload\":{}}")
+                        .with(csrf().asHeader()))
+                .andExpect(jsonPath("$.code").value(7001));
+        mockMvc.perform(post("/api/applications")
+                        .session(login("stu_a14_1"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"X\",\"payload\":{}}")
+                        .with(csrf().asHeader()))
+                .andExpect(jsonPath("$.code").value(7004));
+        mockMvc.perform(post("/api/applications")
+                        .session(login("adm_a14_1"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"X\",\"payload\":{}}")
+                        .with(csrf().asHeader()))
+                .andExpect(jsonPath("$.code").value(7004));
     }
 
     @Test
