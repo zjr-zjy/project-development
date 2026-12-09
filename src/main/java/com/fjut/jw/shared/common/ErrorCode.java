@@ -27,6 +27,16 @@ public enum ErrorCode {
     IMPORT_FILE_INVALID(2005, "导入文件格式或模板错误", HttpStatus.OK),
     IMPORT_DATA_INVALID(2006, "导入数据校验失败,未写入任何记录", HttpStatus.OK),
 
+    // 2xxx 续段 学籍主数据(B 维护,A-12 扩容口径)
+    COLLEGE_NO_EXISTS(2007, "学院号已存在", HttpStatus.OK),
+    COLLEGE_DELETE_DENIED(2008, "学院不可删除:已被专业引用或为校级教务处哨兵行", HttpStatus.OK),
+    MAJOR_NO_EXISTS(2009, "专业号已存在", HttpStatus.OK),
+    MAJOR_NO_INVALID(2010, "专业号非法,须为所属学院号+两位院内序号", HttpStatus.OK),
+    MOE_CODE_EXISTS(2011, "教育部代码已对照其他专业", HttpStatus.OK),
+    SEMESTER_CODE_EXISTS(2012, "学期码已存在", HttpStatus.OK),
+    SEMESTER_DATE_INVALID(2013, "学期起止日期或考试周配置不合法", HttpStatus.OK),
+    SEMESTER_CURRENT_LOCKED(2014, "当前学期不可删除,请先切换当前学期标志", HttpStatus.OK),
+
     // 3xxx 教师(B 维护)
     TEACHER_NO_EXISTS(3001, "工号已存在", HttpStatus.OK),
     TEACHER_NO_IMMUTABLE(3002, "工号不可修改", HttpStatus.OK),
