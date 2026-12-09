@@ -30,4 +30,7 @@ public interface GradeRepository extends JpaRepository<Grade, Long> {
 
     /** 按状态查询,管理员过滤(E-06) */
     List<Grade> findByStatus(String status);
+
+    /** 判断课程是否存在已发布成绩,比例锁定(6010)的兜底判定(E-11) */
+    boolean existsByCourseIdAndPublishedAtIsNotNull(Long courseId);
 }
