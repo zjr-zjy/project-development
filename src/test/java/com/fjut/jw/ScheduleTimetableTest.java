@@ -58,8 +58,8 @@ class ScheduleTimetableTest {
     private static final String CLASS_NAME = "网络工程2301";
     private static final String STU_A_NO = "209910001";
     private static final String STU_B_NO = "209910002";
-    private static final String TEACHER_A = "T2026421";
-    private static final String TEACHER_B = "T2026422";
+    private static final String TEACHER_A = "T01121";
+    private static final String TEACHER_B = "T01122";
 
     @Autowired
     private MockMvc mockMvc;
@@ -92,7 +92,12 @@ class ScheduleTimetableTest {
     private UserAccountRepository accountRepository;
 
     @Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
+
+    private Long college01Id;
 
     private final List<Long> createdCourseIds = new ArrayList<>();
     private final List<Long> createdEnrollmentIds = new ArrayList<>();
@@ -129,6 +134,12 @@ class ScheduleTimetableTest {
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(0));
 
+        // B-12 归属增强:教师造数须携带 collegeId(01 计算机学院)
+        college01Id = Long.parseLong(collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo()))
+                .findFirst()
+                .orElseThrow()
+                .id());
         teacherAId = createTeacher(TEACHER_A, "课表王老师");
         long teacherBId = createTeacher(TEACHER_B, "课表李老师");
         courseAId = createCourse("CS311", "课表课程A", teacherAId);
@@ -137,8 +148,8 @@ class ScheduleTimetableTest {
         studentBId = createStudent(STU_B_NO, "课表小红");
 
         studentASession = login(STU_A_NO, "Passw0rd");
-        // 教师自动账号初始密码 = 工号后 6 位(AccountApiImpl.initialPassword)
-        teacherASession = login(TEACHER_A, "026421");
+        // 教师自动账号初始密码 = 工号(AccountApiImpl.initialPassword,B-12 工号共 6 位)
+        teacherASession = login(TEACHER_A, TEACHER_A);
     }
 
     @AfterEach
@@ -348,16 +359,17 @@ class ScheduleTimetableTest {
     }
 
     private long createTeacher(String teacherNo, String name) throws Exception {
+        // B-12 归属增强契约:collegeId 必填,工号 T+学院号+流水(6位),department 服务端按学院落库
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":" + college01Id + "}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        // 教师账号由教师创建流程自动建立(username=工号,refId=教师主键),测试无需手动创建
+        // 教师账号由教师创建流程自动建立(username=工号,初始密码=工号),测试无需手动创建
         return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
     }
