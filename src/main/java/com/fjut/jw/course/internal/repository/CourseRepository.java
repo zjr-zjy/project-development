@@ -17,6 +17,9 @@ public interface CourseRepository extends JpaRepository<Course, Long>, JpaSpecif
 
     boolean existsByCourseNoAndSemester(String courseNo, String semester);
 
+    /** 指定教师同学期的全部教学班(C-11 教师时间冲突判定行集来源) */
+    java.util.List<Course> findByTeacherIdAndSemester(Long teacherId, String semester);
+
     /**
      * 教学班号序号生成(C-10):统计同学期同学院同专业前缀(含尾分隔符)的已有班数,
      * 序号 = 计数 + 1;课程不物理删除,计数与最大序号等价;唯一键 uk_course_teaching_class_no 为并发兜底。
