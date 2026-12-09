@@ -3,7 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { listMyGrades, getMyGpa } from '../../api/grade'
 
 /**
- * 我的成绩(E-10,FR-GRD-03/04):仅已发布成绩,学期筛选,绩点与平均学分绩点。
+ * 我的成绩(E-10,FR-GRD-03/04;E-14 分项展示):仅已发布成绩,学期筛选,绩点与平均学分绩点;
+ * 四分项仅分项模式录入后非空,单列总分模式/缺考/缓考下为 null。
  */
 const loading = ref(false)
 const items = ref([])
@@ -20,13 +21,17 @@ const STATUS_COLORS = {
 }
 
 const columns = [
-  { title: '学期', dataIndex: 'semester', width: 120 },
-  { title: '课程编号', dataIndex: 'courseNo', width: 120 },
+  { title: '学期', dataIndex: 'semester', width: 110 },
+  { title: '课程编号', dataIndex: 'courseNo', width: 110 },
   { title: '课程名称', dataIndex: 'courseName' },
-  { title: '学分', dataIndex: 'credits', width: 80 },
-  { title: '成绩', dataIndex: 'score', width: 90 },
-  { title: '绩点', dataIndex: 'gradePoint', width: 90 },
-  { title: '状态', dataIndex: 'status', width: 90 },
+  { title: '学分', dataIndex: 'credits', width: 70 },
+  { title: '作业', dataIndex: 'homeworkScore', width: 70 },
+  { title: '平时', dataIndex: 'routineScore', width: 70 },
+  { title: '实验', dataIndex: 'experimentScore', width: 70 },
+  { title: '期末', dataIndex: 'finalScore', width: 70 },
+  { title: '总评', dataIndex: 'score', width: 80 },
+  { title: '绩点', dataIndex: 'gradePoint', width: 80 },
+  { title: '状态', dataIndex: 'status', width: 80 },
 ]
 
 async function load() {
@@ -113,7 +118,12 @@ function format(value) {
     >
       <template #emptyText>暂无已发布成绩</template>
       <template #bodyCell="{ column, record }">
-        <template v-if="column.dataIndex === 'score'">
+        <template
+          v-if="['homeworkScore', 'routineScore', 'experimentScore', 'finalScore'].includes(column.dataIndex)"
+        >
+          {{ format(record[column.dataIndex]) }}
+        </template>
+        <template v-else-if="column.dataIndex === 'score'">
           {{ record.score ?? '-' }}
         </template>
         <template v-else-if="column.dataIndex === 'gradePoint'">

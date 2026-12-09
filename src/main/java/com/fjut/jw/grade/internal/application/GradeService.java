@@ -340,16 +340,19 @@ public class GradeService {
                 "gradeId=" + gradeIdLabel + " 成绩或状态标记至少提供一项");
     }
 
-    /** 名单条目组装 */
+    /** 名单条目组装(E-14 分项透出) */
     private GradeRosterItemDto toItem(EnrollmentStudentDto student, Grade grade) {
         if (grade == null) {
             return new GradeRosterItemDto(student.enrollmentId(), null, student.studentId(),
                     student.studentNo(), student.studentName(), student.className(),
-                    null, GradeStatus.PENDING.label(), false, null);
+                    null, GradeStatus.PENDING.label(), false, null,
+                    null, null, null, null);
         }
         return new GradeRosterItemDto(student.enrollmentId(), String.valueOf(grade.getId()),
                 student.studentId(), student.studentNo(), student.studentName(), student.className(),
-                grade.getScore(), grade.getStatus(), grade.getPublishedAt() != null, grade.getUpdatedAt());
+                grade.getScore(), grade.getStatus(), grade.getPublishedAt() != null, grade.getUpdatedAt(),
+                grade.getHomeworkScore(), grade.getRoutineScore(),
+                grade.getExperimentScore(), grade.getFinalScore());
     }
 
     private EnrollmentApi requireEnrollmentApi() {
