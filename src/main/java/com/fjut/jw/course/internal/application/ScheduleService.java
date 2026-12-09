@@ -9,6 +9,7 @@ import com.fjut.jw.course.internal.repository.CourseRepository;
 import com.fjut.jw.course.internal.repository.CourseScheduleRepository;
 import com.fjut.jw.course.internal.repository.SemesterConfigRepository;
 import com.fjut.jw.course.internal.repository.VenueRepository;
+import com.fjut.jw.course.internal.web.dto.AvailableVenueDto;
 import com.fjut.jw.course.internal.web.dto.ScheduleCreateRequest;
 import com.fjut.jw.course.internal.web.dto.ScheduleDto;
 import com.fjut.jw.course.internal.web.dto.ScheduleUpdateRequest;
@@ -192,6 +193,41 @@ public class ScheduleService {
         return PageResult.of(result.map(this::toDto));
     }
 
+    /**
+     * 空教室查询(FR-A2-C07,C-13):场地全集减去该时段已排课占用,支持校区/楼栋/类型/容量筛选;
+     * 只返回"可用"状态场地;时段/周次校验与排课一致(4010/4012/9000),占用判定与排课同源,
+     * 保证空教室结果与排课数据一致(验收口径)。
+     */
+    @Transactional(readOnly = true)
+    public List<AvailableVenueDto> availableVenues(String semester, Integer dayOfWeek,
+                                                   Integer sectionStart, Integer sectionEnd,
+                                                   String weeks, String campus,
+                                                   String buildingCode, String venueType,
+                                                   Integer minCapacity) {
+        SemesterContext context = requireSemesterContext(semester);
+        Set<Integer> weekSet = parseWeeks(weeks, context.teachingWeeks());
+        validateSlot(dayOfWeek, sectionStart, sectionEnd, context.maxSection());
+        Set<String> occupied = scheduleRepository
+                .findBySemesterAndDayOfWeek(semester, dayOfWeek).stream()
+                .filter(row -> row.getSectionStart() <= sectionEnd
+                        && sectionStart <= row.getSectionEnd())
+                .filter(row -> !collectWeeks(row.getWeeks()).stream()
+                        .filter(weekSet::contains).findFirst().isEmpty())
+                .map(CourseSchedule::getVenueId)
+                .collect(java.util.stream.Collectors.toSet());
+        return venueRepository.findAll().stream()
+                .filter(v -> "可用".equals(v.getStatus()))
+                .filter(v -> !occupied.contains(v.getVenueId()))
+                .filter(v -> !hasText(campus) || campus.equals(v.getCampus()))
+                .filter(v -> !hasText(buildingCode) || buildingCode.equals(v.getBuildingCode()))
+                .filter(v -> !hasText(venueType) || venueType.equals(v.getVenueType()))
+                .filter(v -> minCapacity == null
+                        || (v.getCapacity() != null && v.getCapacity() >= minCapacity))
+                .map(v -> new AvailableVenueDto(v.getVenueId(), v.getVenueName(), v.getCampus(),
+                        v.getBuildingCode(), v.getVenueType(), v.getCapacity()))
+                .toList();
+    }
+
     /** 冲突判定:场地维度(4008)与教师维度(4009),selfId 为编辑时排除的自身行 */
     private void checkConflicts(String semester, String venueId, Course course,
                                 Integer dayOfWeek, Integer sectionStart, Integer sectionEnd,
@@ -334,8 +370,7 @@ public class ScheduleService {
     }
 
     /** 冲突提示用:行周次原串(未校验场景容错展开) */
-    private Set<Integer> collectWeeks(String weeks) {
-        Set<Integer> result = new java.util.HashSet<>();
+    private Set<Integer> collectWeeks(String weeks) {        Set<Integer> result = new java.util.HashSet<>();
         for (String segment : weeks.split(",")) {
             Matcher matcher = WEEK_SEGMENT.matcher(segment.trim());
             if (!matcher.matches()) {

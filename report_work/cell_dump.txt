@@ -1,0 +1,20 @@
+﻿=== row0 cell5 ===
+  p0 align=CENTER (1) style=Normal text='' runs=[]
+=== row0 cell7 ===
+  p0 align=CENTER (1) style=Normal text='' runs=[]
+=== row3 cell0 ===
+  p0 align=LEFT (0) style=Normal text='【实验目的】 ' runs=[('【实验目的】 ', '宋体', None)]
+  p1 align=LEFT (0) style=Normal text='【实验内容】' runs=[('【实验内容】', '宋体', None)]
+  p2 align=LEFT (0) style=Normal text='' runs=[]
+  p3 align=LEFT (0) style=Normal text='【实验原理和方法】' runs=[('【实验原理和方法】', '宋体', None)]
+  p4 align=LEFT (0) style=Normal text=' ' runs=[(' ', '宋体', None)]
+=== row5 cell0 ===
+  p0 align=LEFT (0) style=Normal text='' runs=[]
+  p1 align=LEFT (0) style=Normal text=' ' runs=[(' ', '宋体', 152400)]
+=== row7 cell0 ===
+  p0 align=None style=Normal text=' ' runs=[(' ', None, 152400)]
+=== row9 cell0 ===
+  p0 align=None style=Normal text='实验结果记录以及与与预期结果一致 ' runs=[('实验结果记录以及与与预期结果一致', None, 152400), (' ', None, 152400)]
+  p1 align=None style=Normal text='' runs=[]
+=== row11 cell0 ===
+  p0 align=None style=Normal text=' ' runs=[(' ', None, None)]

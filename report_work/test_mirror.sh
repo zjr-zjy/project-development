@@ -1,0 +1,1 @@
+for u in http://mirrors.ustc.edu.cn/ubuntu/ http://mirrors.aliyun.com/ubuntu/ http://mirrors.cloud.tencent.com/ubuntu/ http://repo.huaweicloud.com/ubuntu/ https://mirrors.tuna.tsinghua.edu.cn/ubuntu/pool/universe/s/scrot/scrot_1.10-1build2_amd64.deb; do timeout 8 wget -q --spider "$u" && echo "OK $u" || echo "FAIL $u"; done

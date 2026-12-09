@@ -7,6 +7,7 @@ import com.fjut.jw.course.internal.repository.CourseRepository;
 import com.fjut.jw.course.internal.repository.CourseScheduleRepository;
 import com.fjut.jw.course.internal.repository.VenueRepository;
 import com.fjut.jw.course.internal.web.dto.SemesterConfigDetailDto;
+import com.fjut.jw.course.internal.web.dto.TeachingTaskDto;
 import com.fjut.jw.course.internal.web.dto.TimetableDto;
 import com.fjut.jw.course.internal.web.dto.TimetableEntryDto;
 import com.fjut.jw.shared.common.BusinessException;
@@ -145,6 +146,43 @@ public class ScheduleQueryService {
             courseIds.addAll(enrollmentQueryPort.listActiveCourseIds(Long.parseLong(student.id())));
         }
         return assemble(semester, className.trim(), className.trim(), new ArrayList<>(courseIds));
+    }
+
+    /**
+     * 教学任务信息(FR-A2-C07,C-13):教师任教教学班+排课明细+选课人数;
+     * 教师本人(会话 refId)或管理员按工号代查;学生禁查由控制器角色注解承载。
+     */
+    @Transactional(readOnly = true)
+    public List<TeachingTaskDto> teachingTasks(String teacherNo, String semester) {
+        requireSemester(semester);
+        CurrentUserDto user = currentUserService.requireRole(Role.ADMIN, Role.TEACHER);
+        Long teacherId;
+        String ownerNo;
+        if (user.role() == Role.ADMIN) {
+            if (teacherNo == null || teacherNo.isBlank()) {
+                throw new BusinessException(ErrorCode.PARAM_INVALID, "管理员代查教学任务须提供工号");
+            }
+            TeacherOptionDto teacher = teacherApi.getByTeacherNo(teacherNo.trim());
+            if (teacher == null) {
+                throw new BusinessException(ErrorCode.PARAM_INVALID, "教师不存在或已停用:" + teacherNo);
+            }
+            teacherId = teacher.id();
+            ownerNo = teacher.teacherNo();
+        } else {
+            teacherId = requireRefId(user);
+            ownerNo = user.username();
+        }
+        List<Course> courses = courseRepository.findByTeacherIdAndSemester(teacherId, semester);
+        List<TeachingTaskDto> tasks = new ArrayList<>();
+        for (Course course : courses) {
+            List<TimetableEntryDto> entries = scheduleRepository
+                    .findByCourseIdAndSemester(course.getId(), semester)
+                    .stream().map(this::toEntry).toList();
+            tasks.add(new TeachingTaskDto(course.getCourseNo(), course.getName(), semester,
+                    course.getTeachingClassNo(), course.getCapacity(), course.getSelectedCount(),
+                    entries));
+        }
+        return tasks;
     }
 
     /** 学期上下文经 SemesterConfigService 复用 4012 口径,排课行按教学班集合过滤 */

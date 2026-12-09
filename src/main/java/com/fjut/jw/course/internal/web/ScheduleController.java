@@ -2,10 +2,14 @@ package com.fjut.jw.course.internal.web;
 
 import com.fjut.jw.course.internal.application.ScheduleQueryService;
 import com.fjut.jw.course.internal.application.ScheduleService;
+import com.fjut.jw.course.internal.application.SemesterConfigService;
+import com.fjut.jw.course.internal.web.dto.AvailableVenueDto;
 import com.fjut.jw.course.internal.web.dto.CreatedIdDto;
 import com.fjut.jw.course.internal.web.dto.ScheduleCreateRequest;
 import com.fjut.jw.course.internal.web.dto.ScheduleDto;
 import com.fjut.jw.course.internal.web.dto.ScheduleUpdateRequest;
+import com.fjut.jw.course.internal.web.dto.SemesterConfigDetailDto;
+import com.fjut.jw.course.internal.web.dto.TeachingTaskDto;
 import com.fjut.jw.course.internal.web.dto.TimetableDto;
 import com.fjut.jw.shared.audit.Audited;
 import com.fjut.jw.shared.common.ApiResponse;
@@ -34,11 +38,14 @@ public class ScheduleController {
 
     private final ScheduleService scheduleService;
     private final ScheduleQueryService scheduleQueryService;
+    private final SemesterConfigService semesterConfigService;
 
     public ScheduleController(ScheduleService scheduleService,
-                              ScheduleQueryService scheduleQueryService) {
+                              ScheduleQueryService scheduleQueryService,
+                              SemesterConfigService semesterConfigService) {
         this.scheduleService = scheduleService;
         this.scheduleQueryService = scheduleQueryService;
+        this.semesterConfigService = semesterConfigService;
     }
 
     /**
@@ -96,6 +103,47 @@ public class ScheduleController {
             @RequestParam String className,
             @RequestParam String semester) {
         return ApiResponse.ok(scheduleQueryService.classTimetable(className, semester));
+    }
+
+    /**
+     * 空教室查询(FR-A2-C07,C-13):场地全集减该时段已排课占用,全部登录角色可查;
+     * 时段/周次校验与排课一致(4010/4012/9000),支持校区/楼栋/类型/容量筛选。
+     */
+    @GetMapping("/available-venues")
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<java.util.List<AvailableVenueDto>> availableVenues(
+            @RequestParam String semester,
+            @RequestParam Integer dayOfWeek,
+            @RequestParam Integer sectionStart,
+            @RequestParam Integer sectionEnd,
+            @RequestParam String weeks,
+            @RequestParam(required = false) String campus,
+            @RequestParam(required = false) String buildingCode,
+            @RequestParam(required = false) String venueType,
+            @RequestParam(required = false) Integer minCapacity) {
+        return ApiResponse.ok(scheduleService.availableVenues(semester, dayOfWeek,
+                sectionStart, sectionEnd, weeks, campus, buildingCode, venueType, minCapacity));
+    }
+
+    /**
+     * 教学日历(C-13):学期起止/教学周/考试周/停课周+节次映射(semester_config 合并视图);
+     * 学生禁查(任务书验收口径),教师/管理员可查。
+     */
+    @GetMapping("/calendar")
+    @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
+    public ApiResponse<SemesterConfigDetailDto> calendar(@RequestParam String semester) {
+        return ApiResponse.ok(semesterConfigService.getDetail(semester));
+    }
+
+    /**
+     * 教学任务信息(C-13):教师任教班+排课明细+选课人数;教师查本人,管理员按工号代查;学生禁查。
+     */
+    @GetMapping("/teaching-tasks")
+    @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
+    public ApiResponse<java.util.List<TeachingTaskDto>> teachingTasks(
+            @RequestParam(required = false) String teacherNo,
+            @RequestParam String semester) {
+        return ApiResponse.ok(scheduleQueryService.teachingTasks(teacherNo, semester));
     }
 
     /**

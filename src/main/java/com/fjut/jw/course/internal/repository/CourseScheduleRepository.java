@@ -26,6 +26,12 @@ public interface CourseScheduleRepository
     List<CourseSchedule> findBySemesterAndCourseIdIn(@Param("semester") String semester,
                                                      @Param("courseIds") List<Long> courseIds);
 
+    /** 同学期同星期的全部排课行(C-13 空教室占用判定行集) */
+    List<CourseSchedule> findBySemesterAndDayOfWeek(String semester, Integer dayOfWeek);
+
+    /** 同学期指定教学班的全部排课行(C-13 教学任务明细) */
+    List<CourseSchedule> findByCourseIdAndSemester(Long courseId, String semester);
+
     /** 同学期同场地的"完全相同"行计数(唯一键前校验,降低并发插入撞键概率) */
     long countByVenueIdAndSemesterAndDayOfWeekAndSectionStartAndWeeks(
             String venueId, String semester, Integer dayOfWeek,
