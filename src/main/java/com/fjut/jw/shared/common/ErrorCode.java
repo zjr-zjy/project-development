@@ -71,12 +71,7 @@ public enum ErrorCode {
     GRADE_COMPONENT_INVALID(6011, "分项成绩非法或分项不完整", HttpStatus.OK),
     GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写,管理员代录时实验列锁定留空", HttpStatus.OK),
     GRADE_RATIO_SUM_INVALID(6013, "比例合计不等于 100", HttpStatus.OK),
-
-    // 6xxx 续段 成绩扩展(E 维护,A-12 登记)
-    GRADE_RATIO_LOCKED(6010, "成绩比例已锁定,不允许修改", HttpStatus.OK),
-    GRADE_ITEM_INVALID(6011, "分项成绩数据非法", HttpStatus.OK),
-    GRADE_EXPERIMENT_TEACHER_ONLY(6012, "实验成绩仅教师可写", HttpStatus.OK),
-    GRADE_RATIO_NOT_100(6013, "分项比例合计不等于 100", HttpStatus.OK),
+    // 6010~6013 由 A-12 预登记占位,E-12 实现后统一采用上方带引用命名的版本(A 占位行已去重)
 
     // 7xxx 申请(D 维护,A-12 登记,application 第七模块)
     APPLICATION_TYPE_INVALID(7001, "申请类型非法", HttpStatus.OK),
