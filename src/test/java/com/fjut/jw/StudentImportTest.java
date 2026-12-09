@@ -47,6 +47,12 @@ class StudentImportTest {
     @Autowired
     private MockMvc mockMvc;
 
+    /** 01 计算机学院(B-10 导入编号关联造数用,CollegeDto.id 为字符串契约) */
+    @Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    private String csCollegeId;
+
     @Autowired
     private StudentRepository studentRepository;
 
@@ -75,6 +81,10 @@ class StudentImportTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                    .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
         createdStudentNos.clear();
         createdUsernames.clear();
         for (String studentNo : FIXED_STUDENT_NOS) {
@@ -371,7 +381,7 @@ class StudentImportTest {
     }
 
     private void createStudent(String studentNo, String name) throws Exception {
-        String body = "{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name + "\",\"gender\":\"男\","
+        String body = "{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}";
         mockMvc.perform(post("/api/students")

@@ -55,7 +55,13 @@ class GradePublishTest {
 
     private static final long TEST_ID_BASE = 910000L;
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -105,8 +111,8 @@ class GradePublishTest {
         createAccount("admin_e05", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e05", "Passw0rd");
 
-        teacherId = createTeacher("T2026941", "发布陈老师");
-        teacherSession = login("T2026941", "026941");
+        teacherId = createTeacher("T01941", "发布陈老师");
+        teacherSession = login("T01941", "T01941");
         courseId = createCourse("GE9101", teacherId, "2026-2027-1");
         futureSemesterCourseId = createCourse("GE9102", teacherId, "2099-2100-1");
     }
@@ -203,8 +209,8 @@ class GradePublishTest {
 
     @Test
     void publish_notOwner_returns403() throws Exception {
-        createTeacher("T2026942", "发布刘老师");
-        MockHttpSession otherTeacher = login("T2026942", "026942");
+        createTeacher("T01942", "发布刘老师");
+        MockHttpSession otherTeacher = login("T01942", "T01942");
 
         mockMvc.perform(post("/api/grades/course/" + courseId + "/publish")
                         .session(otherTeacher)
@@ -266,11 +272,15 @@ class GradePublishTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         teacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

@@ -53,7 +53,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @RecordApplicationEvents
 class EnrollmentEventTest {
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -135,7 +141,7 @@ class EnrollmentEventTest {
 
     @Test
     void enroll_persistsEventAndPublishesAfterCommit(ApplicationEvents events) throws Exception {
-        long teacherId = createTeacher("T2026931", "事件王老师");
+        long teacherId = createTeacher("T01931", "事件王老师");
         long courseId = createOpenCourse("CS930", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929301", "事件甲");
         Long enrollmentId = enroll(student, courseId);
@@ -161,7 +167,7 @@ class EnrollmentEventTest {
 
     @Test
     void publishPending_republishesPendingRows() throws Exception {
-        long teacherId = createTeacher("T2026932", "事件李老师");
+        long teacherId = createTeacher("T01932", "事件李老师");
         long courseId = createOpenCourse("CS930", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929302", "事件乙");
         enroll(student, courseId);
@@ -211,7 +217,7 @@ class EnrollmentEventTest {
 
     @Test
     void reconcile_backfillsActiveEnrollmentWithoutGrade() throws Exception {
-        long teacherId = createTeacher("T2026933", "事件张老师");
+        long teacherId = createTeacher("T01933", "事件张老师");
         long courseId = createOpenCourse("CS930", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929303", "事件丙");
         enroll(student, courseId);
@@ -265,11 +271,15 @@ class EnrollmentEventTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         createdTeacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

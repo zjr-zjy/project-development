@@ -38,7 +38,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class CourseStatusMachineTest {
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -88,7 +94,7 @@ class CourseStatusMachineTest {
 
     @Test
     void legalTransitionChain_endToEnd() throws Exception {
-        long teacherId = createTeacher("T2026501", "状态机张老师");
+        long teacherId = createTeacher("T01501", "状态机张老师");
         long courseId = createCourse("CS601", "状态机课程", teacherId, "2026-2027-1");
 
         // 待开放 → 开放选课 → 已截止 → 已结课 → 停用 → 待开放
@@ -103,7 +109,7 @@ class CourseStatusMachineTest {
 
     @Test
     void illegalTransition_returns4003() throws Exception {
-        long teacherId = createTeacher("T2026502", "状态机李老师");
+        long teacherId = createTeacher("T01502", "状态机李老师");
         long courseId = createCourse("CS602", "非法流转课程", teacherId, "2026-2027-1");
 
         // 待开放 → 已结课:非法
@@ -129,7 +135,7 @@ class CourseStatusMachineTest {
 
     @Test
     void reopenWithSuspendedTeacher_returns4004() throws Exception {
-        long teacherId = createTeacher("T2026503", "状态机王老师");
+        long teacherId = createTeacher("T01503", "状态机王老师");
         long courseId = createCourse("CS603", "停用教师课程", teacherId, "2026-2027-1");
 
         changeStatusOk(courseId, "开放选课");
@@ -157,7 +163,7 @@ class CourseStatusMachineTest {
 
     @Test
     void unknownStatusValue_returns9000() throws Exception {
-        long teacherId = createTeacher("T2026504", "状态机陈老师");
+        long teacherId = createTeacher("T01504", "状态机陈老师");
         long courseId = createCourse("CS604", "非法状态值课程", teacherId, "2026-2027-1");
 
         mockMvc.perform(patch("/api/courses/" + courseId + "/status")
@@ -203,11 +209,15 @@ class CourseStatusMachineTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         createdTeacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

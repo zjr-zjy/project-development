@@ -1,7 +1,8 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { createTeacher, updateTeacher } from '../../api/teacher'
+import { listColleges } from '../../api/master'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -13,13 +14,14 @@ const emit = defineEmits(['update:open', 'saved'])
 const isEdit = computed(() => props.mode === 'edit')
 const saving = ref(false)
 const formRef = ref()
+const collegeOptions = ref([])
 
 const form = reactive({
   teacherNo: '',
   name: '',
   gender: '男',
   title: '',
-  department: '',
+  collegeId: undefined,
   qualification: '',
   phone: '',
   email: '',
@@ -28,22 +30,30 @@ const form = reactive({
 const rules = {
   teacherNo: [
     { required: true, message: '请输入工号' },
-    { max: 20, message: '工号长度不能超过20' },
+    { pattern: /^T\d{5}$/, message: '工号须为 T+学院号(2位)+流水(3位),共 6 位' },
   ],
   name: [
     { required: true, message: '请输入姓名' },
     { max: 50, message: '姓名长度不能超过50' },
   ],
   gender: [{ required: true, message: '请选择性别' }],
-  department: [
-    { required: true, message: '请输入所属院系' },
-    { max: 100, message: '院系长度不能超过100' },
-  ],
+  collegeId: [{ required: true, message: '请选择所属学院' }],
   title: [{ max: 50, message: '职称长度不能超过50' }],
   qualification: [{ max: 200, message: '任教资格说明不能超过200字' }],
   phone: [{ pattern: /^1\d{10}$/, message: '手机号格式不正确(11位,1开头)' }],
   email: [{ max: 100, message: '邮箱长度不能超过100' }],
 }
+
+onMounted(async () => {
+  try {
+    const data = await listColleges()
+    collegeOptions.value = (data.items || data || [])
+      .filter((c) => c.type !== '教务处')
+      .map((c) => ({ value: c.id, label: `${c.collegeNo} ${c.name}` }))
+  } catch {
+    // 拦截器统一提示
+  }
+})
 
 watch(
   () => props.open,
@@ -54,7 +64,7 @@ watch(
       form.name = props.teacher.name
       form.gender = props.teacher.gender
       form.title = props.teacher.title || ''
-      form.department = props.teacher.department
+      form.collegeId = props.teacher.collegeId ? String(props.teacher.collegeId) : undefined
       form.qualification = props.teacher.qualification || ''
       form.phone = ''
       form.email = ''
@@ -63,7 +73,7 @@ watch(
       form.name = ''
       form.gender = '男'
       form.title = ''
-      form.department = ''
+      form.collegeId = undefined
       form.qualification = ''
       form.phone = ''
       form.email = ''
@@ -84,7 +94,7 @@ async function submit() {
       name: form.name,
       gender: form.gender,
       title: form.title || '',
-      department: form.department,
+      collegeId: form.collegeId,
       qualification: form.qualification || '',
       phone: form.phone || '',
       email: form.email || '',
@@ -99,7 +109,7 @@ async function submit() {
     }
     emit('saved')
   } catch {
-    // 拦截器统一提示(3001 工号已存在 / 9000 字段错误)
+    // 拦截器统一提示(3001 工号已存在 / 9000 归属与工号校验)
   } finally {
     saving.value = false
   }
@@ -111,7 +121,7 @@ async function submit() {
     @close="emit('update:open', false)">
     <a-form ref="formRef" layout="vertical" :model="form" :rules="rules">
       <a-form-item label="工号" name="teacherNo">
-        <a-input v-model:value="form.teacherNo" :disabled="isEdit" placeholder="创建后不可修改" />
+        <a-input v-model:value="form.teacherNo" :disabled="isEdit" placeholder="T+学院号(2位)+流水(3位),如 T01001" />
       </a-form-item>
       <a-form-item label="姓名" name="name">
         <a-input v-model:value="form.name" placeholder="1-50 字符" />
@@ -122,11 +132,12 @@ async function submit() {
           <a-radio value="女">女</a-radio>
         </a-radio-group>
       </a-form-item>
+      <a-form-item label="所属学院" name="collegeId" extra="B-12 起新教师强制归属;院系文本由学院名落库">
+        <a-select v-model:value="form.collegeId" :options="collegeOptions" placeholder="选择学院" show-search
+          option-filter-prop="label" />
+      </a-form-item>
       <a-form-item label="职称(选填)" name="title">
         <a-input v-model:value="form.title" placeholder="如 讲师/副教授" />
-      </a-form-item>
-      <a-form-item label="所属院系" name="department">
-        <a-input v-model:value="form.department" placeholder="如 网络工程系" />
       </a-form-item>
       <a-form-item label="任教资格(选填)" name="qualification">
         <a-textarea v-model:value="form.qualification" :rows="3" :maxlength="200" show-count
@@ -140,7 +151,7 @@ async function submit() {
       </a-form-item>
       <a-form-item v-if="!isEdit">
         <a-alert type="info" show-icon
-          message="创建成功后系统将同步创建登录账户:用户名为工号,初始密码为工号后 6 位,请提醒教师尽快修改。" />
+          message="创建成功后系统将同步创建登录账户:用户名为工号,初始密码为工号后6位,请提醒教师尽快修改。" />
       </a-form-item>
     </a-form>
     <div class="drawer-footer">
@@ -156,3 +167,4 @@ async function submit() {
   padding-top: 8px;
 }
 </style>
+

@@ -57,7 +57,13 @@ class GradeRatioTest {
 
     private static final long TEST_ID_BASE = 910000L;
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -109,8 +115,8 @@ class GradeRatioTest {
         createAccount("admin_e11", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e11", "Passw0rd");
 
-        teacherId = createTeacher("T2026951", "比例王老师");
-        teacherSession = login("T2026951", "026951");
+        teacherId = createTeacher("T01951", "比例王老师");
+        teacherSession = login("T01951", "T01951");
         activePeriodCourseId = createCourse("GR9001", teacherId, "2026-2027-1");
         futurePeriodCourseId = createCourse("GR9002", teacherId, "2099-2100-1");
     }
@@ -170,8 +176,8 @@ class GradeRatioTest {
 
     @Test
     void teacher_setRatio_notOwner_returns403() throws Exception {
-        createTeacher("T2026952", "比例李老师");
-        MockHttpSession otherTeacher = login("T2026952", "026952");
+        createTeacher("T01952", "比例李老师");
+        MockHttpSession otherTeacher = login("T01952", "T01952");
 
         mockMvc.perform(put("/api/grade-ratios/course/" + futurePeriodCourseId)
                         .session(otherTeacher)
@@ -349,11 +355,15 @@ class GradeRatioTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         teacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

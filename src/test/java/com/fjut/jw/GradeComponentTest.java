@@ -62,7 +62,13 @@ class GradeComponentTest {
     private static final long TEST_ID_BASE = 920000L;
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -123,9 +129,9 @@ class GradeComponentTest {
         adminSession = login("admin_e12", "Passw0rd");
         adminUser = new CurrentUserDto(-1L, "admin_e12", "管理员", Role.ADMIN, null);
 
-        teacherId = createTeacher("T2026941", "分项王老师");
-        teacherSession = login("T2026941", "026941");
-        teacherUser = new CurrentUserDto(-2L, "T2026941", "分项王老师", Role.TEACHER, teacherId);
+        teacherId = createTeacher("T01941", "分项王老师");
+        teacherSession = login("T01941", "T01941");
+        teacherUser = new CurrentUserDto(-2L, "T01941", "分项王老师", Role.TEACHER, teacherId);
         courseId = createCourse("GE9101", teacherId);
         courseNo = "GE9101";
     }
@@ -361,11 +367,15 @@ class GradeComponentTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         teacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

@@ -49,6 +49,12 @@ class StudentAssociationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    /** 01 计算机学院(B-10 编号关联造数用,CollegeDto.id 为字符串契约) */
+    @Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    private String csCollegeId;
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
@@ -89,6 +95,10 @@ class StudentAssociationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                    .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
         cleanFixed();
         createAccount("admin_b10", Role.ADMIN, 1);
         adminSession = login("admin_b10");
@@ -151,7 +161,7 @@ class StudentAssociationTest {
     void createStudent_withCollegeAndMajorNo_setsAssociation() throws Exception {
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039001\",\"name\":\"关联甲\",\"gender\":\"男\","
+                        .content("{\"studentNo\":\"202401039001\",\"name\":\"关联甲\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"01\",\"majorNo\":\"0103\"}"))
@@ -172,7 +182,7 @@ class StudentAssociationTest {
         // 专业号不存在 2015
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错专号\",\"gender\":\"男\","
+                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错专号\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"01\",\"majorNo\":\"9999\"}"))
@@ -181,7 +191,7 @@ class StudentAssociationTest {
         // 学院号不存在 2016
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错院号\",\"gender\":\"男\","
+                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错院号\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"88\",\"majorNo\":\"0103\"}"))
@@ -190,7 +200,7 @@ class StudentAssociationTest {
         // 学院号与专业号不匹配 2017
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错归口\",\"gender\":\"男\","
+                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错归口\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"02\",\"majorNo\":\"0103\"}"))
@@ -199,7 +209,7 @@ class StudentAssociationTest {
         // 专业文本与专业号不一致 9000
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错文本\",\"gender\":\"男\","
+                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错文本\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"经济学\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"01\",\"majorNo\":\"0103\"}"))
@@ -352,7 +362,7 @@ class StudentAssociationTest {
 
     private void createStudentViaApi(String studentNo, String name, String className,
                                      String major, String collegeNo, String majorNo) throws Exception {
-        String body = "{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name + "\",\"gender\":\"男\","
+        String body = "{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                 + "\"className\":\"" + className + "\",\"major\":\"" + major + "\",\"gradeYear\":2024,"
                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
                 + (collegeNo != null ? ",\"collegeNo\":\"" + collegeNo + "\",\"majorNo\":\"" + majorNo + "\"" : "")

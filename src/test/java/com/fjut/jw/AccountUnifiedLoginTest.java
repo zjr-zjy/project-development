@@ -35,7 +35,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class AccountUnifiedLoginTest {
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -164,10 +170,14 @@ class AccountUnifiedLoginTest {
     @Test
     void teacherTFormatNo_canLogin() throws Exception {
         // 教师工号口径:T + 学院号(2) + 流水(3),共 6 位,如 T01001
-        mockMvc.perform(post("/api/teachers").session(adminSession)
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                mockMvc.perform(post("/api/teachers").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
                         .content("{\"teacherNo\":\"" + TEACHER_NO + "\",\"name\":\"统登教师\",\"gender\":\"男\","
-                                + "\"title\":\"讲师\",\"department\":\"计算机学院\",\"qualification\":\"\","
+                                + "\"title\":\"讲师\",\"collegeId\":\"" + csCollegeId + "\",\"qualification\":\"\","
                                 + "\"phone\":\"\",\"email\":\"\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));

@@ -60,7 +60,13 @@ class GradeReturnTest {
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String RETURN_REASON = "学生成绩核算有误,提交返回申请重新录入";
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -116,9 +122,9 @@ class GradeReturnTest {
         createAccount("admin_e13", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e13", "Passw0rd");
 
-        teacherId = createTeacher("T2026973", "返回王老师");
-        teacherSession = login("T2026973", "026973");
-        teacherUser = new CurrentUserDto(-2L, "T2026973", "返回王老师", Role.TEACHER, teacherId);
+        teacherId = createTeacher("T01973", "返回王老师");
+        teacherSession = login("T01973", "T01973");
+        teacherUser = new CurrentUserDto(-2L, "T01973", "返回王老师", Role.TEACHER, teacherId);
         courseId = createCourse("GE9301", teacherId);
     }
 
@@ -278,11 +284,15 @@ class GradeReturnTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         teacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

@@ -48,15 +48,22 @@ class TeacherAdminTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
     private final List<String> createdTeacherNos = new ArrayList<>();
     private final List<String> createdUsernames = new ArrayList<>();
 
     private MockHttpSession adminSession;
+    /** 01 计算机学院主键(V7001 迁移种子,CollegeDto.id 为字符串契约),B-12 归属校验用 */
+    private String csCollegeId;
 
     @BeforeEach
     void setUp() throws Exception {
         createdTeacherNos.clear();
         createdUsernames.clear();
+        csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         createAccount("admin_b05", "Passw0rd", Role.ADMIN, 1);
         adminSession = login("admin_b05", "Passw0rd");
     }
@@ -73,13 +80,13 @@ class TeacherAdminTest {
 
     @Test
     void createTeacher_linksAccountInTransaction() throws Exception {
-        String teacherNo = "T2026001";
+        String teacherNo = "T01091";
         createdTeacherNos.add(teacherNo);
         createdUsernames.add(teacherNo);
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(teacherNo, "王老师", "男", "副教授", "网络工程系",
+                        .content(createBody(teacherNo, "王老师", "男", "副教授",
                                 "计算机网络方向", "13811002111", "wang@school.edu"))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
@@ -97,11 +104,11 @@ class TeacherAdminTest {
 
     @Test
     void createTeacher_duplicateNo_returns3001() throws Exception {
-        createTeacher("T2026002", "李老师");
+        createTeacher("T01092", "李老师");
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody("T2026002", "李老师二", "女", "讲师", "软件工程系", "", "", ""))
+                        .content(createBody("T01092", "李老师二", "女", "讲师", "", "", ""))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(3001))
@@ -113,7 +120,7 @@ class TeacherAdminTest {
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody("T2026003", "", "男", "", "网络工程系", "", "", ""))
+                        .content(createBody("T01093", "", "男", "", "", "", ""))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(9000))
@@ -122,14 +129,15 @@ class TeacherAdminTest {
 
     @Test
     void listTeachers_filtersPaginationAndMasking() throws Exception {
-        createTeacher("T2026101", "张 filtrA", "13822003111", "a@school.edu");
-        createTeacher("T2026102", "刘 filtrB", "13922003222", "b@school.edu");
-        createTeacher("T2026201", " filtrA陈", "13722003333", "c@school.edu");
+        createTeacher("T01094", "张 filtrA", "13822003111", "a@school.edu");
+        createTeacher("T01095", "刘 filtrB", "13922003222", "b@school.edu");
+        // B-12:工号须与归属学院位一致(T02001 为 02 学院位/种子段,改用 01 学院位空闲号)
+        createTeacher("T01097", " filtrA陈", "13722003333", "c@school.edu");
 
         mockMvc.perform(get("/api/teachers")
                         .session(adminSession)
                         .param("name", "filtrA")
-                        .param("department", "网络工程系")
+                        .param("department", "计算机学院")
                         .param("page", "1")
                         .param("size", "10"))
                 .andExpect(status().isOk())
@@ -138,11 +146,13 @@ class TeacherAdminTest {
                 .andExpect(jsonPath("$.data.items.length()").value(2))
                 .andExpect(jsonPath("$.data.items[0].phoneMasked").value("138****3111"))
                 .andExpect(jsonPath("$.data.items[0].emailMasked").value("a***@school.edu"))
-                .andExpect(jsonPath("$.data.items[0].status").value("在职"));
+                .andExpect(jsonPath("$.data.items[0].status").value("在职"))
+                // B-12:列表返回归属学院名
+                .andExpect(jsonPath("$.data.items[0].collegeName").value("计算机学院"));
 
         mockMvc.perform(get("/api/teachers")
                         .session(adminSession)
-                        .param("teacherNo", "T2026101")
+                        .param("teacherNo", "T01094")
                         .param("page", "1")
                         .param("size", "10"))
                 .andExpect(status().isOk())
@@ -152,17 +162,21 @@ class TeacherAdminTest {
 
     @Test
     void updateTeacher_ignoresTeacherNoChange() throws Exception {
-        String teacherNo = "T2026301";
+        String teacherNo = "T01096";
         createTeacher(teacherNo, "赵老师");
 
         Teacher before = teacherRepository.findAll().stream()
                 .filter(t -> t.getTeacherNo().equals(teacherNo)).findFirst().orElseThrow();
 
+        // B-12:编辑可调学院归属(02 经济学院),department 由服务端按学院名落库
+        String econCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "02".equals(c.collegeNo())).findFirst().orElseThrow().id();
         mockMvc.perform(put("/api/teachers/" + before.getId())
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"T9999999\",\"name\":\"赵老师二\",\"gender\":\"男\","
-                                + "\"title\":\"教授\",\"department\":\"软件工程系\",\"qualification\":\"大数据方向\","
+                                + "\"title\":\"教授\",\"collegeId\":" + econCollegeId
+                                + ",\"qualification\":\"大数据方向\","
                                 + "\"phone\":\"13633004111\",\"email\":\"zhao@school.edu\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
@@ -171,7 +185,8 @@ class TeacherAdminTest {
         Teacher after = teacherRepository.findById(before.getId()).orElseThrow();
         assertThat(after.getTeacherNo()).isEqualTo(teacherNo);
         assertThat(after.getName()).isEqualTo("赵老师二");
-        assertThat(after.getDepartment()).isEqualTo("软件工程系");
+        assertThat(after.getDepartment()).isEqualTo("经济学院");
+        assertThat(String.valueOf(after.getCollegeId())).isEqualTo(econCollegeId);
         assertThat(after.getTitle()).isEqualTo("教授");
     }
 
@@ -187,10 +202,51 @@ class TeacherAdminTest {
                 .andExpect(jsonPath("$.code").value(1005));
     }
 
-    private String createBody(String teacherNo, String name, String gender, String title,
-                              String department, String qualification, String phone, String email) {
+    @Test
+    void createTeacher_collegeRequiredAndConsistent() throws Exception {
+        // B-12:collegeId 缺失 → 9000
+        mockMvc.perform(post("/api/teachers")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teacherNo\":\"T01098\",\"name\":\"归属甲\",\"gender\":\"男\"}")
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                // @NotNull 校验由全局处理器返回统一文案"参数校验失败",字段级消息不出现在 $.message
+                .andExpect(jsonPath("$.code").value(9000));
+        // B-12:collegeId 不存在 → 9000
+        mockMvc.perform(post("/api/teachers")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBodyWithCollege("T01098", "归属乙", "男", "99999", "", "", ""))
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(9000))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("学院不存在")));
+        // B-12:工号学院位与归属学院不一致(T02090 是 02 学院位空闲号,归属 01) → 9000
+        mockMvc.perform(post("/api/teachers")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBodyWithCollege("T02090", "归属丙", "男", String.valueOf(csCollegeId), "", "", ""))
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(9000))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("学院号")));
+        // 全部未写入
+        assertThat(teacherRepository.findAll().stream()
+                .filter(t -> List.of("T01098", "T02090").contains(t.getTeacherNo())).count()).isZero();
+    }
+
+    private String createBodyWithCollege(String teacherNo, String name, String gender,
+                                         String collegeId, String qualification, String phone, String email) {
         return "{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name + "\",\"gender\":\"" + gender
-                + "\",\"title\":\"" + title + "\",\"department\":\"" + department + "\",\"qualification\":\""
+                + "\",\"title\":\"\",\"collegeId\":" + collegeId + ",\"qualification\":\""
+                + qualification + "\",\"phone\":\"" + phone + "\",\"email\":\"" + email + "\"}";
+    }
+
+    private String createBody(String teacherNo, String name, String gender, String title,
+                              String qualification, String phone, String email) {
+        return "{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name + "\",\"gender\":\"" + gender
+                + "\",\"title\":\"" + title + "\",\"collegeId\":" + csCollegeId + ",\"qualification\":\""
                 + qualification + "\",\"phone\":\"" + phone + "\",\"email\":\"" + email + "\"}";
     }
 
@@ -203,7 +259,7 @@ class TeacherAdminTest {
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(teacherNo, name, "男", "讲师", "网络工程系", "", phone, email))
+                        .content(createBody(teacherNo, name, "男", "讲师", "", phone, email))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));

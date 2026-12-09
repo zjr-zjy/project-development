@@ -5,6 +5,7 @@ import MainLayout from '../layouts/MainLayout.vue'
 import AccountManageView from '../views/admin/AccountManageView.vue'
 import StudentList from '../views/student/StudentList.vue'
 import TeacherList from '../views/teacher/TeacherList.vue'
+import MasterDataView from '../views/master/MasterDataView.vue'
 import CourseList from '../views/course/CourseList.vue'
 import TeacherCourses from '../views/course/TeacherCourses.vue'
 import MyCoursesView from '../views/enrollment/MyCoursesView.vue'
@@ -91,8 +92,8 @@ const routes = [
       {
         path: 'admin/master-data',
         name: 'master-data',
-        component: PlaceholderView,
-        meta: { title: '主数据', roles: ['ADMIN'], owner: 'C' },
+        component: MasterDataView,
+        meta: { title: '主数据', roles: ['ADMIN'] },
       },
       {
         path: 'applications',
