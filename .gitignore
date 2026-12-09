@@ -9,3 +9,5 @@ frontend/dist/
 logs/
 *.log
 application-local.yml
+report_work/
+网络安全技术实验报告*.docx
