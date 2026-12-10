@@ -122,8 +122,8 @@ class ApplicationSubmitTest {
     @Test
     void submitNewCourseGeneratesSqAppIdAndValidatesMajor() throws Exception {
         String today = LocalDate.now().format(YYMMDD);
-        String payload = "{\"courseName\":\"云计算导论\",\"natureCode\":\"01\",\"hours\":48,"
-                + "\"credits\":3,\"majors\":[\"0101\"],\"semester\":\"2026-1\"}";
+        String payload = "{\"courseName\":\"云计算导论\",\"natureCode\":\"必修\",\"hours\":48,"
+                + "\"credits\":3,\"capacity\":60,\"majors\":[\"0101\"],\"semester\":\"2026-1\"}";
 
         MvcResult first = submit(teacherSession, "X", payload)
                 .andExpect(jsonPath("$.code").value(0))
@@ -148,29 +148,31 @@ class ApplicationSubmitTest {
         assertThat(saved.getReviewerId()).isNull();
 
         // X 类面向专业不存在:7002
-        submit(teacherSession, "X", "{\"courseName\":\"测试\",\"natureCode\":\"01\",\"hours\":16,"
-                + "\"credits\":1,\"majors\":[\"9999\"],\"semester\":\"2026-1\"}")
+        submit(teacherSession, "X", "{\"courseName\":\"测试\",\"natureCode\":\"必修\",\"hours\":16,"
+                + "\"credits\":1,\"capacity\":30,\"majors\":[\"9999\"],\"semester\":\"2026-1\"}")
                 .andExpect(jsonPath("$.code").value(7002));
     }
 
     @Test
     void submitRescheduleSupportsPureStop() throws Exception {
-        // 调课:原课 + 现课均必填结构完整
+        // 调课:原课(scheduleId 定位排课行)+ 现课完整时间槽
         submit(teacherSession, "T", "{\"teachingClassId\":990001,"
-                + "\"original\":{\"weekday\":1,\"startPeriod\":1},"
-                + "\"replacement\":{\"weekday\":3,\"startPeriod\":2},\"reason\":\"教研会议冲突\"}")
+                + "\"original\":{\"scheduleId\":990123,\"weekday\":1,\"startPeriod\":1},"
+                + "\"replacement\":{\"weekday\":3,\"startPeriod\":2,\"endPeriod\":3,"
+                + "\"weeks\":\"1-16\",\"venueId\":\"GJ010101\"},\"reason\":\"教研会议冲突\"}")
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.appId", startsWith("SQT")));
 
         // 纯停课:replacement 为 null
         submit(teacherSession, "T", "{\"teachingClassId\":990001,"
-                + "\"original\":{\"weekday\":2,\"startPeriod\":3},"
+                + "\"original\":{\"scheduleId\":990124,\"weekday\":2,\"startPeriod\":3},"
                 + "\"replacement\":null,\"reason\":\"公出停课\"}")
                 .andExpect(jsonPath("$.code").value(0));
 
         // 缺原课结构:7002
         submit(teacherSession, "T", "{\"teachingClassId\":990001,"
-                + "\"replacement\":{\"weekday\":3,\"startPeriod\":2},\"reason\":\"缺原课\"}")
+                + "\"replacement\":{\"weekday\":3,\"startPeriod\":2,\"endPeriod\":3,"
+                + "\"weeks\":\"1-16\",\"venueId\":\"GJ010101\"},\"reason\":\"缺原课\"}")
                 .andExpect(jsonPath("$.code").value(7002));
     }
 
@@ -216,8 +218,8 @@ class ApplicationSubmitTest {
     @Test
     void missingRequiredFieldsRejectedWith7002() throws Exception {
         // X 缺课程名
-        submit(teacherSession, "X", "{\"natureCode\":\"01\",\"hours\":16,\"credits\":1,"
-                + "\"majors\":[\"0101\"],\"semester\":\"2026-1\"}")
+        submit(teacherSession, "X", "{\"natureCode\":\"必修\",\"hours\":16,\"credits\":1,"
+                + "\"capacity\":30,\"majors\":[\"0101\"],\"semester\":\"2026-1\"}")
                 .andExpect(jsonPath("$.code").value(7002));
         // Y 日期格式非法
         submit(teacherSession, "Y", "{\"venueId\":\"GJ010101\",\"bookDate\":\"2099/01/01\","
@@ -240,8 +242,8 @@ class ApplicationSubmitTest {
 
     @Test
     void adminSubmitDeniedWith7004() throws Exception {
-        submit(adminSession, "X", "{\"courseName\":\"越权课程\",\"natureCode\":\"01\",\"hours\":16,"
-                + "\"credits\":1,\"majors\":[\"0101\"],\"semester\":\"2026-1\"}")
+        submit(adminSession, "X", "{\"courseName\":\"越权课程\",\"natureCode\":\"必修\",\"hours\":16,"
+                + "\"credits\":1,\"capacity\":30,\"majors\":[\"0101\"],\"semester\":\"2026-1\"}")
                 .andExpect(jsonPath("$.code").value(7004));
         assertThat(applicationRepository.count()).isZero();
     }

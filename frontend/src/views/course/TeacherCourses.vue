@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import { listTeachingCourses } from '../../api/course'
 
@@ -31,6 +32,7 @@ const columns = [
   { title: '学期', dataIndex: 'semester', key: 'semester', width: 120 },
   { title: '容量/已选/余量', key: 'seats', width: 150 },
   { title: '状态', dataIndex: 'status', key: 'status', width: 100 },
+  { title: '点名册', key: 'roster', width: 90 },
 ]
 
 onMounted(fetchData)
@@ -59,6 +61,12 @@ function handleTableChange(page) {
   pagination.current = page.current
   pagination.pageSize = page.pageSize
   fetchData()
+}
+
+// 点名册打印视图(D-13)
+const router = useRouter()
+function openRoster(record) {
+  router.push({ path: `/teaching/roster/${record.id}` })
 }
 </script>
 
@@ -105,6 +113,9 @@ function handleTableChange(page) {
           </template>
           <template v-else-if="column.key === 'status'">
             <a-tag :color="STATUS_COLOR[record.status] || 'default'">{{ record.status }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'roster'">
+            <a-button size="small" @click="openRoster(record)">点名册</a-button>
           </template>
         </template>
       </a-table>

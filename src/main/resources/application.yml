@@ -13,6 +13,11 @@ spring:
   jackson:
     time-zone: Asia/Shanghai
     date-format: yyyy-MM-dd HH:mm:ss
+  servlet:
+    multipart:
+      # 附件上传(仅 M 类申请,AttachmentStore 限单文件 10MB),上限留出协议开销
+      max-file-size: 11MB
+      max-request-size: 12MB
 
 server:
   port: 8081

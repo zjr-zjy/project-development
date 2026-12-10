@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * NFR-P-02:单次选课提交 ≤ 3 秒(容量满快速失败由 D 的 EnrollmentConcurrencyTest 覆盖);
  * NFR-P-03:1 万条数据量下,分页查询单页返回 ≤ 1 秒;
  * NFR-P-04:单次 100 条成绩批量保存 ≤ 5 秒。
- * 数据约定:学号 9904xxxx、课程号 LF04Pxxx、教师工号 T9904xx、管理员 admin_le04 为本测试专用段,前后置清理;
+ * 数据约定:学号 9904xxxx、课程号 LF04Pxxx、教师工号 T0110xx(B-12 工号规则 T+学院位+流水,01 学院空闲段)、管理员 admin_le04 为本测试专用段,前后置清理;
  * 走真实 HTTP 层(MockMvc 含过滤器链与事务)计量响应时间,经真实选课链路的并发选课同时回归 LE-01 事件链修复。
  */
 @SpringBootTest(properties = {
@@ -60,7 +60,13 @@ class PerformanceAcceptanceTest {
 
     private static final String ADMIN_USERNAME = "admin_le04";
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -102,9 +108,9 @@ class PerformanceAcceptanceTest {
         jdbcTemplate.update("DELETE e FROM enrollment e "
                 + "JOIN student s ON e.student_id = s.id WHERE s.student_no LIKE '9904%'");
         jdbcTemplate.update("DELETE FROM course WHERE course_no LIKE 'LF04P%'");
-        jdbcTemplate.update("DELETE FROM teacher WHERE teacher_no LIKE 'T9904%'");
+        jdbcTemplate.update("DELETE FROM teacher WHERE teacher_no LIKE 'T0110%'");
         jdbcTemplate.update("DELETE FROM student WHERE student_no LIKE '9904%'");
-        jdbcTemplate.update("DELETE FROM user_account WHERE username LIKE '9904%' OR username LIKE 'T9904%' OR username = ?",
+        jdbcTemplate.update("DELETE FROM user_account WHERE username LIKE '9904%' OR username LIKE 'T0110%' OR username = ?",
                 ADMIN_USERNAME);
     }
 
@@ -115,7 +121,7 @@ class PerformanceAcceptanceTest {
      */
     @Test
     void concurrent50Users_mixedLoad_nfrP01P02() throws Exception {
-        long teacherId = createTeacher("T9904PA", "性能压测教师甲");
+        long teacherId = createTeacher("T01101", "性能压测教师甲");
         List<Long> courseIds = new ArrayList<>();
         for (int i = 1; i <= 10; i++) {
             courseIds.add(createOpenCourse(String.format("LF04PA%02d", i), 60, teacherId));
@@ -176,7 +182,7 @@ class PerformanceAcceptanceTest {
      */
     @Test
     void pagination10kRows_nfrP03() throws Exception {
-        long teacherId = createTeacher("T9904PB", "性能压测教师乙");
+        long teacherId = createTeacher("T01102", "性能压测教师乙");
         for (int i = 1; i <= 100; i++) {
             createCourse(String.format("LF04PB%03d", i), 60, teacherId);
         }
@@ -215,8 +221,8 @@ class PerformanceAcceptanceTest {
      */
     @Test
     void batchSave100Grades_nfrP04() throws Exception {
-        long teacherId = createTeacher("T9904PC", "性能压测教师丙");
-        MockHttpSession teacherSession = login("T9904PC", "9904PC");
+        long teacherId = createTeacher("T01103", "性能压测教师丙");
+        MockHttpSession teacherSession = login("T01103", "T01103");
         long courseId = createOpenCourse("LF04PC01", 120, teacherId);
         for (int i = 0; i < 100; i++) {
             createStudent("990404" + String.format("%02d", i), "批量学生" + i);
@@ -355,11 +361,15 @@ class PerformanceAcceptanceTest {
     }
 
     private long createTeacher(String teacherNo, String name) throws Exception {
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

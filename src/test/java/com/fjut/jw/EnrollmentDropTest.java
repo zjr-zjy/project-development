@@ -40,7 +40,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class EnrollmentDropTest {
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -119,7 +125,7 @@ class EnrollmentDropTest {
 
     @Test
     void drop_success_releasesSeatAndKeepsRecord() throws Exception {
-        long teacherId = createTeacher("T2026921", "退课王老师");
+        long teacherId = createTeacher("T01921", "退课王老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929201", "退课甲");
         Long enrollmentId = enroll(student, courseId);
@@ -142,7 +148,7 @@ class EnrollmentDropTest {
 
     @Test
     void drop_thenReEnroll_reusesRowWithoutNewInsert() throws Exception {
-        long teacherId = createTeacher("T2026922", "退课李老师");
+        long teacherId = createTeacher("T01922", "退课李老师");
         long courseId = createOpenCourse("CS921", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929202", "退课乙");
         Long enrollmentId = enroll(student, courseId);
@@ -176,7 +182,7 @@ class EnrollmentDropTest {
 
     @Test
     void drop_recordNotMineOrMissing_returns5007() throws Exception {
-        long teacherId = createTeacher("T2026923", "退课张老师");
+        long teacherId = createTeacher("T01923", "退课张老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
         MockHttpSession owner = createAndLoginStudent("3248929203", "退课丙");
         MockHttpSession other = createAndLoginStudent("3248929204", "退课丁");
@@ -202,7 +208,7 @@ class EnrollmentDropTest {
 
     @Test
     void drop_twice_returns5007() throws Exception {
-        long teacherId = createTeacher("T2026924", "退课陈老师");
+        long teacherId = createTeacher("T01924", "退课陈老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929205", "退课戊");
         Long enrollmentId = enroll(student, courseId);
@@ -225,7 +231,7 @@ class EnrollmentDropTest {
 
     @Test
     void drop_gradeEntered_returns5006_failClosed() throws Exception {
-        long teacherId = createTeacher("T2026925", "退课刘老师");
+        long teacherId = createTeacher("T01925", "退课刘老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929206", "退课己");
         Long enrollmentId = enroll(student, courseId);
@@ -263,7 +269,7 @@ class EnrollmentDropTest {
 
     @Test
     void drop_courseClosed_returns5005() throws Exception {
-        long teacherId = createTeacher("T2026926", "退课黄老师");
+        long teacherId = createTeacher("T01926", "退课黄老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929207", "退课庚");
         Long enrollmentId = enroll(student, courseId);
@@ -290,7 +296,7 @@ class EnrollmentDropTest {
 
     @Test
     void drop_teacherForbidden_returns403() throws Exception {
-        long teacherId = createTeacher("T2026927", "退课周老师");
+        long teacherId = createTeacher("T01927", "退课周老师");
         mockMvc.perform(post("/api/enrollments/1/drop")
                         .session(teacherSession(teacherId))
                         .with(csrf().asHeader()))
@@ -319,16 +325,20 @@ class EnrollmentDropTest {
 
     private MockHttpSession teacherSession(long teacherId) throws Exception {
         // 教师已由调用方 createTeacher 创建,此处仅登录;关联账户初始密码为工号后 6 位
-        return login("T2026927", "026927");
+        return login("T01927", "T01927");
     }
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         createdTeacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

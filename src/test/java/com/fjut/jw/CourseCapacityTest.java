@@ -43,7 +43,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class CourseCapacityTest {
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -183,7 +189,7 @@ class CourseCapacityTest {
 
     @Test
     void recount_zeroWhenNoEnrollment() throws Exception {
-        long teacherId = createTeacher("T2026902");
+        long teacherId = createTeacher("T01902");
         long courseId = createCourse("CS903", 30, teacherId, "开放选课");
 
         mockMvc.perform(post("/api/courses/" + courseId + "/recount")
@@ -197,8 +203,8 @@ class CourseCapacityTest {
 
     @Test
     void recount_teacherForbidden() throws Exception {
-        createTeacher("T2026901");
-        MockHttpSession teacherSession = login("T2026901", "026901");
+        createTeacher("T01901");
+        MockHttpSession teacherSession = login("T01901", "T01901");
         mockMvc.perform(post("/api/courses/1/recount")
                         .session(teacherSession)
                         .with(csrf().asHeader()))
@@ -207,7 +213,7 @@ class CourseCapacityTest {
     }
 
     private long createOpenCourseWithEnrollments(String courseNo, int capacity, int enrollCount) throws Exception {
-        long teacherId = createTeacher("T2026901");
+        long teacherId = createTeacher("T01901");
         long courseId = createCourse(courseNo, capacity, teacherId, "开放选课");
         for (int i = 1; i <= enrollCount; i++) {
             String studentNo = "S20269" + String.format("%02d", i);
@@ -231,11 +237,15 @@ class CourseCapacityTest {
 
     private long createTeacher(String teacherNo) throws Exception {
         createdTeacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"容量张老师"
-                                + teacherNo.substring(teacherNo.length() - 2) + "\",\"gender\":\"男\","
+                                + teacherNo.substring(teacherNo.length() - 2) + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"department\":\"网络工程系\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
@@ -278,7 +288,7 @@ class CourseCapacityTest {
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"容量学生"
-                                + studentNo.substring(studentNo.length() - 2) + "\",\"gender\":\"男\","
+                                + studentNo.substring(studentNo.length() - 2) + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                                 + "\"enrollDate\":\"2024-09-01\"}")
                         .with(csrf().asHeader()))

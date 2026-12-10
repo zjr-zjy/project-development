@@ -17,8 +17,11 @@ const MENU_MAP = {
   'admin-grade-statistics': { path: '/admin/grade-statistics', label: '成绩统计' },
   'venue-admin': { path: '/admin/venues', label: '场地管理' },
   'schedule-admin': { path: '/admin/schedules', label: '排课管理' },
+  'admin-semester-configs': { path: '/admin/semester-configs', label: '学期配置' },
+  'free-venues': { path: '/free-venues', label: '空教室查询' },
   'master-data': { path: '/admin/master-data', label: '主数据' },
   'application-center': { path: '/applications', label: '申请中心' },
+  'admin-application-review': { path: '/admin/application-review', label: '申请审核' },
   'my-timetable': { path: '/my-timetable', label: '我的课表' },
   'profile': { path: '/profile', label: '个人档案' },
   'my-courses': { path: '/my-courses', label: '我的课程' },
@@ -56,6 +59,14 @@ const menuItems = computed(() => {
   // 任教课程入口(C-07):教师角色本地追加,只读查看本人任教课程
   if (store.user?.role === 'TEACHER' && !items.some((item) => item.path === '/teaching/courses')) {
     items.push({ path: '/teaching/courses', label: '任教课程' })
+  }
+  // 空教室查询入口(C-14):全角色本地追加,不依赖后端菜单契约变更
+  if (!items.some((item) => item.path === '/free-venues')) {
+    items.push({ path: '/free-venues', label: '空教室查询' })
+  }
+  // 学期配置入口(C-14):管理员本地追加,节次映射管理
+  if (store.user?.role === 'ADMIN' && !items.some((item) => item.path === '/admin/semester-configs')) {
+    items.push({ path: '/admin/semester-configs', label: '学期配置' })
   }
   return items
 })

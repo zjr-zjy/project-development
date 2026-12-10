@@ -49,7 +49,13 @@ class GradeQueryTest {
 
     private static final long TEST_ID_BASE = 910000L;
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -106,8 +112,8 @@ class GradeQueryTest {
         createAccount("admin_e06", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e06", "Passw0rd");
 
-        teacherId = createTeacher("T2026951", "查询钱老师");
-        teacherSession = login("T2026951", "026951");
+        teacherId = createTeacher("T01951", "查询钱老师");
+        teacherSession = login("T01951", "T01951");
         courseId1 = createCourse("GQ9101", teacherId, "2026-2027-1");
         courseId2 = createCourse("GQ9102", teacherId, "2027-2028-1");
 
@@ -339,11 +345,15 @@ class GradeQueryTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         teacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

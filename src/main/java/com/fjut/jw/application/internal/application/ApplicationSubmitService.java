@@ -110,35 +110,45 @@ public class ApplicationSubmitService {
         }
     }
 
+    /** X 类课程性质字典(与 CourseCodeService K 规则映射一致,值为性质文本) */
+    private static final java.util.Set<String> NATURE_TEXTS =
+            java.util.Set.of("必修", "限选", "任选", "实验", "公共基础");
+
     /**
-     * X 新开课:课程名/性质码/学时/学分/面向专业(逐项校验存在)/开课学期。
+     * X 新开课(D-11 联调演进):课程名/课程性质(文本,K 规则映射)/学时/学分/容量
+     * /面向专业(恰好一项,K 建课取其学院与专业)/开课学期。
      */
     private void validateNewCourse(JsonNode payload) {
         requireText(payload, "courseName");
-        requireText(payload, "natureCode");
+        String nature = requireText(payload, "natureCode");
+        if (!NATURE_TEXTS.contains(nature)) {
+            throw new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING,
+                    "课程性质须为 必修/限选/任选/实验/公共基础 之一: " + nature);
+        }
         requirePositiveNumber(payload, "hours");
         requirePositiveNumber(payload, "credits");
+        requirePositiveLong(payload, "capacity");
         JsonNode majors = payload.get("majors");
-        if (majors == null || !majors.isArray() || majors.isEmpty()) {
+        if (majors == null || !majors.isArray() || majors.size() != 1) {
             throw missing("majors");
         }
-        for (JsonNode major : majors) {
-            String majorNo = requireTextElement(major);
-            if (majorApi.getByNo(majorNo) == null) {
-                throw new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING,
-                        "面向专业不存在: " + majorNo);
-            }
+        String majorNo = requireTextElement(majors.get(0));
+        if (majorApi.getByNo(majorNo) == null) {
+            throw new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING,
+                    "面向专业不存在: " + majorNo);
         }
         requireText(payload, "semester");
     }
 
     /**
-     * T 调停课:教学班 + 原课(星期+起始节次)必填;现课可空(null=纯停课),
-     * 非空时同为对象且含星期与起始节次;理由必填。
+     * T 调停课(D-11 联调演进):教学班 + 原课(scheduleId 定位排课行 + 星期/起始节次)必填;
+     * 现课可空(null=纯停课,通过后物理删除排课行),非空时须为完整时间槽
+     * (weekday/startPeriod/endPeriod/weeks/venueId,与排课更新参数对齐);理由必填。
      */
     private void validateReschedule(JsonNode payload) {
         requirePositiveLong(payload, "teachingClassId");
         JsonNode original = requireObject(payload, "original");
+        requirePositiveLong(original, "scheduleId");
         requireIntRange(original, "weekday", 1, 7);
         requireIntRange(original, "startPeriod", 1, 10);
         JsonNode replacement = payload.get("replacement");
@@ -148,6 +158,9 @@ public class ApplicationSubmitService {
             }
             requireIntRange(replacement, "weekday", 1, 7);
             requireIntRange(replacement, "startPeriod", 1, 10);
+            requireIntRange(replacement, "endPeriod", 1, 10);
+            requireText(replacement, "weeks");
+            requireText(replacement, "venueId");
         }
         requireText(payload, "reason");
     }
@@ -191,11 +204,15 @@ public class ApplicationSubmitService {
     }
 
     /**
-     * R 成绩提交返回:教学班 + 理由。
+     * R 成绩提交返回:教学班 + 理由(不少于 5 字,与 E-07 管理员修改留痕/E-13 返回留痕同规)。
      */
     private void validateGradeReturn(JsonNode payload) {
         requirePositiveLong(payload, "teachingClassId");
-        requireText(payload, "reason");
+        String reason = requireText(payload, "reason");
+        if (reason.length() < 5) {
+            throw new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING,
+                    "成绩返回理由不少于 5 字");
+        }
     }
 
     /**

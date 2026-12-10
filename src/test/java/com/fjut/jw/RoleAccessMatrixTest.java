@@ -140,13 +140,14 @@ class RoleAccessMatrixTest {
         mockMvc.perform(get("/api/auth/me").session(login("adm_a05_2")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("ADMIN"))
-                .andExpect(jsonPath("$.data.menus.length()").value(10))
+                .andExpect(jsonPath("$.data.menus.length()").value(11))
                 .andExpect(jsonPath("$.data.menus[0]").value("admin-users"))
                 .andExpect(jsonPath("$.data.menus[5]").value("admin-grades"))
                 .andExpect(jsonPath("$.data.menus[6]").value("admin-grade-statistics"))
                 .andExpect(jsonPath("$.data.menus[7]").value("venue-admin"))
                 .andExpect(jsonPath("$.data.menus[8]").value("schedule-admin"))
-                .andExpect(jsonPath("$.data.menus[9]").value("master-data"));
+                .andExpect(jsonPath("$.data.menus[9]").value("admin-application-review"))
+                .andExpect(jsonPath("$.data.menus[10]").value("master-data"));
     }
 
     @Test
@@ -238,10 +239,13 @@ class RoleAccessMatrixTest {
                         .with(csrf().asHeader()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(1005));
-        // 管理员放行至业务层(业务未交付前 404)
+        // 管理员放行至业务层;D-11 交付后 review 编排可达,申请不存在返回 7007
         mockMvc.perform(post("/api/applications/1/review")
                         .session(login("adm_a14_2"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"APPROVE\"}")
                         .with(csrf().asHeader()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(7007));
     }
 }

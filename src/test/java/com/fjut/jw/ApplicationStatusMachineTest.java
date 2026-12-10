@@ -63,11 +63,20 @@ class ApplicationStatusMachineTest {
     }
 
     private Application savePending() {
+        // C 类申请:通过时副作用将引用的占用置 CANCELLED(本模块资源,联调最小闭环)
+        VenueBooking booking = new VenueBooking();
+        booking.setAppId("SQY990101001");
+        booking.setVenueId("GJ010101");
+        booking.setBookDate(LocalDate.of(2099, 12, 31));
+        booking.setStartPeriod(1);
+        booking.setEndPeriod(2);
+        VenueBooking saved = venueBookingRepository.save(booking);
+
         Application application = new Application();
-        application.setAppId(String.format("SQT990101%03d", seq.getAndIncrement()));
-        application.setType(ApplicationType.RESCHEDULE.code());
+        application.setAppId(String.format("SQC990101%03d", seq.getAndIncrement()));
+        application.setType(ApplicationType.VENUE_CANCEL.code());
         application.setApplicantId(APPLICANT);
-        application.setPayload("{\"original\":{\"weekday\":1,\"startPeriod\":1},\"replacement\":null}");
+        application.setPayload("{\"bookingId\":" + saved.getBookingId() + "}");
         return applicationRepository.save(application);
     }
 
@@ -75,12 +84,16 @@ class ApplicationStatusMachineTest {
     void approveTransitionsPendingToApprovedAndRecordsReviewer() {
         Application application = savePending();
 
-        Application approved = applicationService.approve(application.getAppId(), REVIEWER);
+        Application approved = applicationService.approve(application.getAppId(), REVIEWER, 999L);
 
         assertThat(approved.getStatus()).isEqualTo("APPROVED");
         assertThat(approved.getReviewerId()).isEqualTo(REVIEWER);
         assertThat(approved.getReviewTime()).isNotNull();
         assertThat(approved.getRejectReason()).isNull();
+        // D-11 副作用同事务落地:C 类通过后引用占用置 CANCELLED
+        long bookingId = Long.parseLong(application.getPayload().replaceAll("\\D", ""));
+        assertThat(venueBookingRepository.findById(bookingId).orElseThrow().getStatus())
+                .isEqualTo("CANCELLED");
     }
 
     @Test
@@ -128,7 +141,7 @@ class ApplicationStatusMachineTest {
     void terminalStatesRejectFurtherTransitions() {
         Application application = savePending();
 
-        applicationService.approve(application.getAppId(), REVIEWER);
+        applicationService.approve(application.getAppId(), REVIEWER, 999L);
 
         // 通过为终态:驳回与撤回均 7003
         assertThatThrownBy(() -> applicationService.reject(application.getAppId(), REVIEWER, "再驳回"))
@@ -143,7 +156,7 @@ class ApplicationStatusMachineTest {
 
     @Test
     void unknownApplicationRejectedWith7007() {
-        assertThatThrownBy(() -> applicationService.approve("SQX990101999", REVIEWER))
+        assertThatThrownBy(() -> applicationService.approve("SQX990101999", REVIEWER, 999L))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode().getCode())
                 .isEqualTo(7007);
@@ -154,7 +167,7 @@ class ApplicationStatusMachineTest {
         Application application = savePending();
         Application loaded = applicationRepository.findById(application.getAppId()).orElseThrow();
         // payload JSON 列按字符串读写往返一致(MySQL 归一化后冒号带空格,先去空格再比对)
-        assertThat(loaded.getPayload().replace(" ", "")).contains("\"replacement\":null");
+        assertThat(loaded.getPayload().replace(" ", "")).contains("\"bookingId\"");
 
         // attachment 表落地:仅 M 类允许附件的实体对齐
         Attachment attachment = new Attachment();
@@ -164,11 +177,11 @@ class ApplicationStatusMachineTest {
         attachmentRepository.save(attachment);
         assertThat(attachmentRepository.findByAppId(application.getAppId())).hasSize(1);
 
-        // venue_booking 表落地:节次 CHECK 与单日 UNIQUE 兜底
+        // venue_booking 表落地:节次 CHECK 与单日 UNIQUE 兜底(venue/date 避开 savePending 所造账本行)
         VenueBooking booking = new VenueBooking();
         booking.setAppId(application.getAppId());
-        booking.setVenueId("GJ010101");
-        booking.setBookDate(LocalDate.of(2099, 12, 31));
+        booking.setVenueId("GJ010102");
+        booking.setBookDate(LocalDate.of(2099, 12, 30));
         booking.setStartPeriod(1);
         booking.setEndPeriod(2);
         venueBookingRepository.save(booking);
@@ -176,8 +189,8 @@ class ApplicationStatusMachineTest {
         assertThatThrownBy(() -> {
             VenueBooking duplicated = new VenueBooking();
             duplicated.setAppId(application.getAppId());
-            duplicated.setVenueId("GJ010101");
-            duplicated.setBookDate(LocalDate.of(2099, 12, 31));
+            duplicated.setVenueId("GJ010102");
+            duplicated.setBookDate(LocalDate.of(2099, 12, 30));
             duplicated.setStartPeriod(1);
             duplicated.setEndPeriod(3);
             venueBookingRepository.save(duplicated);

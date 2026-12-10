@@ -41,7 +41,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class EnrollmentAvailableTest {
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -94,7 +100,7 @@ class EnrollmentAvailableTest {
         createAccount("admin_d02", "Passw0rd", Role.ADMIN, 1);
         adminSession = login("admin_d02", "Passw0rd");
 
-        long teacherId = createTeacher("T2026911", "可选王老师");
+        long teacherId = createTeacher("T01911", "可选王老师");
         // 两门开放选课 + 一门已截止 + 一门其他学期,名称统一带"可选查询"关键字便于过滤断言
         createCourse("CS910", "可选查询网络原理", "必修", "2026-2027-1", "开放选课", teacherId, 60);
         createCourse("CS911", "可选查询数据结构", "选修", "2026-2027-1", "开放选课", teacherId, 3);
@@ -214,13 +220,13 @@ class EnrollmentAvailableTest {
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"T2026912\",\"name\":\"可选李老师\",\"gender\":\"女\",\"department\":\"网络工程系\"}")
+                        .content("{\"teacherNo\":\"T01912\",\"name\":\"可选李老师\",\"gender\":\"女\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
-        createdTeacherNos.add("T2026912");
-        createdUsernames.add("T2026912");
-        MockHttpSession teacher = login("T2026912", "026912");
+        createdTeacherNos.add("T01912");
+        createdUsernames.add("T01912");
+        MockHttpSession teacher = login("T01912", "T01912");
 
         mockMvc.perform(get("/api/enrollments/available")
                         .session(teacher))
@@ -235,11 +241,15 @@ class EnrollmentAvailableTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         createdTeacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

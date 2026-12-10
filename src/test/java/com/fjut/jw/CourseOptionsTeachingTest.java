@@ -40,7 +40,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class CourseOptionsTeachingTest {
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -92,7 +98,7 @@ class CourseOptionsTeachingTest {
 
     @Test
     void options_defaultCurrentSemester() throws Exception {
-        long teacherId = createTeacher("T2026801", "选项张老师");
+        long teacherId = createTeacher("T01801", "选项张老师");
         long currentId = createCourse("CS801", "当前学期课程", teacherId, currentSemester);
         createCourse("CS802", "其他学期课程", teacherId, "2026-2027-2");
 
@@ -109,7 +115,7 @@ class CourseOptionsTeachingTest {
 
     @Test
     void options_byExplicitSemester() throws Exception {
-        long teacherId = createTeacher("T2026802", "选项李老师");
+        long teacherId = createTeacher("T01802", "选项李老师");
         createCourse("CS803", "下学期课程", teacherId, "2026-2027-2");
 
         mockMvc.perform(get("/api/courses/options")
@@ -125,13 +131,13 @@ class CourseOptionsTeachingTest {
 
     @Test
     void teaching_onlyOwnCourses() throws Exception {
-        long ownTeacherId = createTeacher("T2026801", "任教张老师");
-        long otherTeacherId = createTeacher("T2026802", "任教李老师");
+        long ownTeacherId = createTeacher("T01801", "任教张老师");
+        long otherTeacherId = createTeacher("T01802", "任教李老师");
         long ownId = createCourse("CS804", "本人课程", ownTeacherId, currentSemester);
         createCourse("CS805", "他人课程", otherTeacherId, currentSemester);
 
         // 教师联动账户初始密码为工号后 6 位
-        MockHttpSession teacherSession = login("T2026801", "026801");
+        MockHttpSession teacherSession = login("T01801", "T01801");
 
         MvcResult result = mockMvc.perform(get("/api/courses/teaching")
                         .session(teacherSession)
@@ -153,11 +159,11 @@ class CourseOptionsTeachingTest {
 
     @Test
     void teaching_semesterFilter() throws Exception {
-        long teacherId = createTeacher("T2026801", "任教王老师");
+        long teacherId = createTeacher("T01801", "任教王老师");
         createCourse("CS804", "本学期课程", teacherId, currentSemester);
         createCourse("CS806", "往期课程", teacherId, "2026-2027-2");
 
-        MockHttpSession teacherSession = login("T2026801", "026801");
+        MockHttpSession teacherSession = login("T01801", "T01801");
         mockMvc.perform(get("/api/courses/teaching")
                         .session(teacherSession)
                         .param("semester", currentSemester)
@@ -187,11 +193,15 @@ class CourseOptionsTeachingTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         createdTeacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

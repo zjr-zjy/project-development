@@ -1,0 +1,381 @@
+<template>
+  <div>
+    <a-tabs v-model:activeKey="activeTab">
+      <a-tab-pane key="submit" tab="提交申请">
+        <a-card>
+          <a-form layout="vertical" style="max-width: 640px">
+            <a-form-item label="申请类型" required>
+              <a-select v-model:value="form.type" :options="typeOptions" @change="onTypeChange" />
+            </a-form-item>
+
+            <!-- X 新开课 -->
+            <template v-if="form.type === 'X'">
+              <a-form-item label="课程名称" required><a-input v-model:value="x.courseName" /></a-form-item>
+              <a-form-item label="课程性质" required>
+                <a-select v-model:value="x.natureCode" :options="natureOptions" />
+              </a-form-item>
+              <a-form-item label="学时" required><a-input-number v-model:value="x.hours" :min="1" style="width: 100%" /></a-form-item>
+              <a-form-item label="学分" required><a-input-number v-model:value="x.credits" :min="0.5" :max="10" :step="0.5" style="width: 100%" /></a-form-item>
+              <a-form-item label="容量" required><a-input-number v-model:value="x.capacity" :min="1" style="width: 100%" /></a-form-item>
+              <a-form-item label="面向专业号" required><a-input v-model:value="x.majorNo" placeholder="如 0101" /></a-form-item>
+              <a-form-item label="开课学期" required><a-input v-model:value="x.semester" placeholder="如 2026-1" /></a-form-item>
+            </template>
+
+            <!-- T 调停课 -->
+            <template v-if="form.type === 'T'">
+              <a-form-item label="教学班ID" required><a-input-number v-model:value="t.teachingClassId" style="width: 100%" /></a-form-item>
+              <a-form-item label="原排课ID" required><a-input-number v-model:value="t.scheduleId" style="width: 100%" /></a-form-item>
+              <a-row :gutter="12">
+                <a-col :span="8">
+                  <a-form-item label="原课星期" required>
+                    <a-select v-model:value="t.originalWeekday" :options="weekdayOptions" />
+                  </a-form-item>
+                </a-col>
+                <a-col :span="8">
+                  <a-form-item label="原课起始节次" required>
+                    <a-select v-model:value="t.originalStart" :options="periodOptions" />
+                  </a-form-item>
+                </a-col>
+              </a-row>
+              <a-form-item>
+                <a-checkbox v-model:checked="t.pureStop">纯停课(不安排现课)</a-checkbox>
+              </a-form-item>
+              <template v-if="!t.pureStop">
+                <a-row :gutter="12">
+                  <a-col :span="6">
+                    <a-form-item label="现课星期" required>
+                      <a-select v-model:value="t.replacementWeekday" :options="weekdayOptions" />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :span="6">
+                    <a-form-item label="起始节次" required>
+                      <a-select v-model:value="t.replacementStart" :options="periodOptions" />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :span="6">
+                    <a-form-item label="结束节次" required>
+                      <a-select v-model:value="t.replacementEnd" :options="periodOptions" />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :span="6">
+                    <a-form-item label="周次" required><a-input v-model:value="t.weeks" placeholder="如 1-16" /></a-form-item>
+                  </a-col>
+                </a-row>
+                <a-form-item label="现课场地" required><a-input v-model:value="t.venueId" placeholder="如 GJ01-302" /></a-form-item>
+              </template>
+              <a-form-item label="理由" required><a-textarea v-model:value="t.reason" :rows="2" /></a-form-item>
+            </template>
+
+            <!-- Y 场地预约 -->
+            <template v-if="form.type === 'Y'">
+              <a-form-item label="场地编号" required><a-input v-model:value="y.venueId" placeholder="如 GJ01-302" /></a-form-item>
+              <a-form-item label="使用日期" required><a-input v-model:value="y.bookDate" placeholder="yyyy-MM-dd" /></a-form-item>
+              <a-row :gutter="12">
+                <a-col :span="8">
+                  <a-form-item label="起始节次" required><a-select v-model:value="y.startPeriod" :options="periodOptions" /></a-form-item>
+                </a-col>
+                <a-col :span="8">
+                  <a-form-item label="结束节次" required><a-select v-model:value="y.endPeriod" :options="periodOptions" /></a-form-item>
+                </a-col>
+              </a-row>
+              <a-form-item label="用途说明" required><a-textarea v-model:value="y.reason" :rows="2" /></a-form-item>
+            </template>
+
+            <!-- C 场地撤销 -->
+            <template v-if="form.type === 'C'">
+              <a-form-item label="占用记录ID" required><a-input-number v-model:value="c.bookingId" style="width: 100%" /></a-form-item>
+            </template>
+
+            <!-- R 成绩返回 -->
+            <template v-if="form.type === 'R'">
+              <a-form-item label="教学班ID" required><a-input-number v-model:value="r.teachingClassId" style="width: 100%" /></a-form-item>
+              <a-form-item label="理由(不少于 5 字)" required><a-textarea v-model:value="r.reason" :rows="2" /></a-form-item>
+            </template>
+
+            <!-- M 个人信息修改 -->
+            <template v-if="form.type === 'M'">
+              <a-form-item label="变更字段" required>
+                <a-select v-model:value="m.field" :options="profileFieldOptions" />
+              </a-form-item>
+              <a-form-item label="变更后取值" required><a-input v-model:value="m.newValue" /></a-form-item>
+              <a-form-item label="理由" required><a-textarea v-model:value="m.reason" :rows="2" /></a-form-item>
+              <a-alert type="info" show-icon message="仅联系方式/职称/任教资格可经申请变更;如需附证明材料,提交后可在【我的申请】中上传附件(pdf/jpg/png/docx,≤10MB)。" />
+            </template>
+
+            <a-button type="primary" :loading="submitting" @click="onSubmit">提交申请</a-button>
+          </a-form>
+        </a-card>
+      </a-tab-pane>
+
+      <a-tab-pane key="mine" tab="我的申请">
+        <a-card>
+          <a-space style="margin-bottom: 12px" wrap>
+            <a-select v-model:value="query.status" :options="statusOptions" placeholder="状态" style="width: 140px" allowClear @change="loadMine" />
+            <a-select v-model:value="query.type" :options="typeOptions" placeholder="类型" style="width: 140px" allowClear @change="loadMine" />
+            <a-button @click="loadMine">刷新</a-button>
+          </a-space>
+          <a-table
+            :columns="mineColumns"
+            :data-source="mine.items"
+            :loading="loadingMine"
+            row-key="appId"
+            :pagination="minePagination"
+            @change="onMineTableChange"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'type'">{{ typeLabel(record.type) }}</template>
+              <template v-else-if="column.key === 'status'">
+                <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
+              </template>
+              <template v-else-if="column.key === 'createdAt'">{{ formatTime(record.createdAt) }}</template>
+              <template v-else-if="column.key === 'action'">
+                <a-space>
+                  <a-button size="small" @click="showDetail(record)">明细</a-button>
+                  <a-popconfirm v-if="record.status === 'PENDING'" title="确认撤回该申请?" @confirm="onWithdraw(record)">
+                    <a-button size="small" danger>撤回</a-button>
+                  </a-popconfirm>
+                  <a-button v-if="record.type === 'M' && record.status === 'PENDING'" size="small" @click="openAttachments(record)">
+                    附件({{ record._attachmentCount ?? 0 }})
+                  </a-button>
+                </a-space>
+              </template>
+            </template>
+          </a-table>
+        </a-card>
+      </a-tab-pane>
+    </a-tabs>
+
+    <!-- 申请明细 -->
+    <a-modal v-model:open="detailOpen" title="申请明细" :footer="null" width="640px">
+      <a-descriptions v-if="detailRecord" :column="1" size="small" bordered>
+        <a-descriptions-item label="申请号">{{ detailRecord.appId }}</a-descriptions-item>
+        <a-descriptions-item label="类型">{{ typeLabel(detailRecord.type) }}</a-descriptions-item>
+        <a-descriptions-item label="状态">{{ statusLabel(detailRecord.status) }}</a-descriptions-item>
+        <a-descriptions-item v-if="detailRecord.rejectReason" label="驳回原因">{{ detailRecord.rejectReason }}</a-descriptions-item>
+        <a-descriptions-item v-if="detailRecord.reviewerId" label="审核人">{{ detailRecord.reviewerId }}({{ formatTime(detailRecord.reviewTime) }})</a-descriptions-item>
+        <a-descriptions-item label="申请内容">
+          <pre class="payload-pre">{{ prettyPayload(detailRecord.payload) }}</pre>
+        </a-descriptions-item>
+      </a-descriptions>
+    </a-modal>
+
+    <!-- M 类附件 -->
+    <a-modal v-model:open="attachmentOpen" title="附件管理" :footer="null" width="560px">
+      <a-upload
+        :show-upload-list="false"
+        :custom-request="onUpload"
+        accept=".pdf,.jpg,.png,.docx"
+      >
+        <a-button type="primary" size="small">上传附件(pdf/jpg/png/docx,≤10MB)</a-button>
+      </a-upload>
+      <a-list style="margin-top: 12px" size="small" bordered :data-source="attachments">
+        <template #renderItem="{ item }">
+          <a-list-item>
+            {{ item.fileName }}
+            <template #actions>
+              <a :href="attachmentDownloadUrl(item.fileId)" target="_blank">下载</a>
+            </template>
+          </a-list-item>
+        </template>
+      </a-list>
+    </a-modal>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { message } from 'ant-design-vue'
+import {
+  submitApplication,
+  listMyApplications,
+  withdrawApplication,
+  uploadAttachment,
+  listAttachments,
+  attachmentDownloadUrl,
+} from '../../api/application'
+
+const typeOptions = [
+  { value: 'X', label: '新开课申请' },
+  { value: 'T', label: '调停课申请' },
+  { value: 'Y', label: '场地预约' },
+  { value: 'C', label: '场地撤销' },
+  { value: 'R', label: '成绩提交返回' },
+  { value: 'M', label: '个人信息修改' },
+]
+const natureOptions = ['必修', '限选', '任选', '实验', '公共基础'].map((v) => ({ value: v, label: v }))
+const profileFieldOptions = [
+  { value: 'phone', label: '联系电话' },
+  { value: 'email', label: '电子邮箱' },
+  { value: 'title', label: '职称' },
+  { value: 'qualification', label: '任教资格' },
+]
+const statusOptions = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'].map((v) => ({ value: v, label: statusLabel(v) }))
+const weekdayOptions = Array.from({ length: 7 }, (_, i) => ({ value: i + 1, label: `星期${i + 1}` }))
+const periodOptions = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `第${i + 1}节` }))
+
+const TYPE_LABELS = { X: '新开课', T: '调停课', Y: '场地预约', C: '场地撤销', R: '成绩返回', M: '信息修改' }
+const STATUS_LABELS = { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回', WITHDRAWN: '已撤回' }
+const STATUS_COLORS = { PENDING: 'orange', APPROVED: 'green', REJECTED: 'red', WITHDRAWN: 'default' }
+
+function typeLabel(t) { return TYPE_LABELS[t] || t }
+function statusLabel(s) { return STATUS_LABELS[s] || s }
+function statusColor(s) { return STATUS_COLORS[s] || 'default' }
+function formatTime(v) { return v ? String(v).replace('T', ' ').slice(0, 19) : '-' }
+function prettyPayload(payload) {
+  try { return JSON.stringify(JSON.parse(payload), null, 2) } catch { return payload }
+}
+
+const activeTab = ref('submit')
+const submitting = ref(false)
+
+const form = reactive({ type: 'M' })
+const x = reactive({ courseName: '', natureCode: '必修', hours: 32, credits: 2, capacity: 50, majorNo: '', semester: '' })
+const t = reactive({ teachingClassId: null, scheduleId: null, originalWeekday: 1, originalStart: 1, pureStop: false, replacementWeekday: 3, replacementStart: 3, replacementEnd: 4, weeks: '1-16', venueId: '', reason: '' })
+const y = reactive({ venueId: '', bookDate: '', startPeriod: 1, endPeriod: 2, reason: '' })
+const c = reactive({ bookingId: null })
+const r = reactive({ teachingClassId: null, reason: '' })
+const m = reactive({ field: 'phone', newValue: '', reason: '' })
+
+function onTypeChange() { /* 切换类型保留各自表单状态 */ }
+
+function buildPayload() {
+  switch (form.type) {
+    case 'X':
+      return { courseName: x.courseName, natureCode: x.natureCode, hours: x.hours, credits: x.credits, capacity: x.capacity, majors: [x.majorNo], semester: x.semester }
+    case 'T': {
+      const payload = { teachingClassId: t.teachingClassId, original: { scheduleId: t.scheduleId, weekday: t.originalWeekday, startPeriod: t.originalStart } }
+      payload.replacement = t.pureStop ? null : { weekday: t.replacementWeekday, startPeriod: t.replacementStart, endPeriod: t.replacementEnd, weeks: t.weeks, venueId: t.venueId }
+      payload.reason = t.reason
+      return payload
+    }
+    case 'Y':
+      return { venueId: y.venueId, bookDate: y.bookDate, startPeriod: y.startPeriod, endPeriod: y.endPeriod, reason: y.reason }
+    case 'C':
+      return { bookingId: c.bookingId }
+    case 'R':
+      return { teachingClassId: r.teachingClassId, reason: r.reason }
+    case 'M':
+      return { fields: [{ field: m.field, newValue: m.newValue }], reason: m.reason }
+    default:
+      return {}
+  }
+}
+
+async function onSubmit() {
+  submitting.value = true
+  try {
+    const created = await submitApplication(form.type, buildPayload())
+    message.success(`已提交,申请号 ${created.appId}`)
+    activeTab.value = 'mine'
+    await loadMine()
+  } catch (e) {
+    // 统一拦截器已提示
+  } finally {
+    submitting.value = false
+  }
+}
+
+const mineColumns = [
+  { title: '申请号', dataIndex: 'appId', key: 'appId', width: 160 },
+  { title: '类型', key: 'type', width: 100 },
+  { title: '状态', key: 'status', width: 100 },
+  { title: '驳回原因', dataIndex: 'rejectReason', key: 'rejectReason', ellipsis: true },
+  { title: '提交时间', key: 'createdAt', width: 170 },
+  { title: '操作', key: 'action', width: 220 },
+]
+
+const query = reactive({ status: null, type: null, page: 1, size: 10 })
+const mine = ref({ items: [], total: 0, page: 1, size: 10 })
+const loadingMine = ref(false)
+
+const minePagination = computed(() => ({
+  current: mine.value.page,
+  pageSize: mine.value.size,
+  total: mine.value.total,
+  showSizeChanger: false,
+}))
+
+async function loadMine() {
+  loadingMine.value = true
+  try {
+    const params = { page: query.page, size: query.size }
+    if (query.status) params.status = query.status
+    if (query.type) params.type = query.type
+    mine.value = await listMyApplications(params)
+    // M 类待审申请附上附件数,便于发现"有附件可传"
+    for (const item of mine.value.items || []) {
+      if (item.type === 'M' && item.status === 'PENDING') {
+        try {
+          const list = await listAttachments(item.appId)
+          item._attachmentCount = (list || []).length
+        } catch { item._attachmentCount = 0 }
+      }
+    }
+  } finally {
+    loadingMine.value = false
+  }
+}
+
+function onMineTableChange(pagination) {
+  query.page = pagination.current
+  loadMine()
+}
+
+const detailOpen = ref(false)
+const detailRecord = ref(null)
+function showDetail(record) {
+  detailRecord.value = record
+  detailOpen.value = true
+}
+
+async function onWithdraw(record) {
+  try {
+    await withdrawApplication(record.appId)
+    message.success('已撤回')
+    await loadMine()
+  } catch (e) { /* 统一提示 */ }
+}
+
+const attachmentOpen = ref(false)
+const attachments = ref([])
+const attachmentAppId = ref('')
+
+async function openAttachments(record) {
+  attachmentAppId.value = record.appId
+  attachmentOpen.value = true
+  await reloadAttachments()
+}
+
+async function reloadAttachments() {
+  try {
+    attachments.value = (await listAttachments(attachmentAppId.value)) || []
+  } catch { attachments.value = [] }
+}
+
+async function onUpload({ file, onSuccess, onError }) {
+  const formData = new FormData()
+  formData.append('file', file)
+  try {
+    await uploadAttachment(attachmentAppId.value, formData)
+    message.success('附件已上传')
+    onSuccess?.()
+    await reloadAttachments()
+    await loadMine()
+  } catch (e) {
+    onError?.(e)
+  }
+}
+
+onMounted(loadMine)
+</script>
+
+<style scoped>
+.payload-pre {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+</style>

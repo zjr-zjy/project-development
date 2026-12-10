@@ -23,4 +23,9 @@ public interface TeacherApi {
      * 校验教师是否可用于任课(存在且在职),课程保存与开放选课前调用。
      */
     boolean isActive(Long teacherId);
+
+    /**
+     * 按工号查在职教师(C-12 扩展,教师课表身份映射),含主键 id;不存在或已停用返回 null。
+     */
+    TeacherOptionDto getByTeacherNo(String teacherNo);
 }
