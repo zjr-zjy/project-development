@@ -90,21 +90,22 @@ async function submit() {
   }
   saving.value = true
   try {
+    // 提交前去除首尾空格:工号等字段常从剪贴板粘贴,不可见字符会导致后端 @Pattern 校验失败(9000)
     const payload = {
-      name: form.name,
+      name: (form.name || '').trim(),
       gender: form.gender,
-      title: form.title || '',
+      title: (form.title || '').trim(),
       collegeId: form.collegeId,
-      qualification: form.qualification || '',
-      phone: form.phone || '',
-      email: form.email || '',
+      qualification: (form.qualification || '').trim(),
+      phone: (form.phone || '').trim(),
+      email: (form.email || '').trim(),
     }
     if (isEdit.value) {
       // 工号不可修改:编辑态不提交 teacherNo(后端也会忽略)
       await updateTeacher(props.teacher.id, payload)
       message.success('教师信息已更新')
     } else {
-      await createTeacher({ ...payload, teacherNo: form.teacherNo })
+      await createTeacher({ ...payload, teacherNo: (form.teacherNo || '').trim() })
       message.success('教师已创建,登录账户同步创建(初始密码为工号后6位)')
     }
     emit('saved')

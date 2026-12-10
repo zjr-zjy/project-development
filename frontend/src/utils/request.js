@@ -24,7 +24,13 @@ request.interceptors.response.use(
         return body.data
       }
       if (body.code !== 1004) {
-        message.error(body.message || '请求失败')
+        // 参数校验失败(9000)时 data 为字段级明细对象,拼接展示帮助用户定位
+        const detail = body.data && typeof body.data === 'object' && !Array.isArray(body.data)
+          ? Object.values(body.data).filter(Boolean).map(String).join('; ')
+          : ''
+        message.error(detail
+          ? `${body.message || '请求失败'}: ${detail}`
+          : (body.message || '请求失败'))
       }
       const error = new Error(body.message || '请求失败')
       error.code = body.code
