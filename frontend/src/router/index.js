@@ -15,6 +15,9 @@ import TeacherGradeEntry from '../views/grade/TeacherGradeEntry.vue'
 import StudentGrades from '../views/grade/StudentGrades.vue'
 import AdminGradeQuery from '../views/grade/AdminGradeQuery.vue'
 import AdminGradeStatistics from '../views/grade/AdminGradeStatistics.vue'
+import ApplicationCenterView from '../views/application/ApplicationCenterView.vue'
+import AdminReviewView from '../views/application/AdminReviewView.vue'
+import RosterPrintView from '../views/application/RosterPrintView.vue'
 
 import PlaceholderView from '../views/PlaceholderView.vue'
 
@@ -98,8 +101,20 @@ const routes = [
       {
         path: 'applications',
         name: 'application-center',
-        component: PlaceholderView,
+        component: ApplicationCenterView,
         meta: { title: '申请中心', roles: ['TEACHER'], owner: 'D' },
+      },
+      {
+        path: 'admin/application-review',
+        name: 'admin-application-review',
+        component: AdminReviewView,
+        meta: { title: '申请审核', roles: ['ADMIN'], owner: 'D' },
+      },
+      {
+        path: 'teaching/roster/:courseId',
+        name: 'roster-print',
+        component: RosterPrintView,
+        meta: { title: '点名册打印', roles: ['TEACHER'], owner: 'D' },
       },
       {
         path: 'my-timetable',

@@ -1,17 +1,22 @@
 package com.fjut.jw.application.internal.web;
 
+import com.fjut.jw.application.internal.application.ApplicationQueryService;
 import com.fjut.jw.application.internal.application.ApplicationService;
 import com.fjut.jw.application.internal.application.ApplicationSubmitService;
 import com.fjut.jw.application.internal.model.Application;
+import com.fjut.jw.application.internal.web.dto.ApplicationListItemDto;
 import com.fjut.jw.application.internal.web.dto.ApplicationReviewRequest;
 import com.fjut.jw.application.internal.web.dto.ApplicationReviewedDto;
 import com.fjut.jw.application.internal.web.dto.ApplicationSubmitRequest;
 import com.fjut.jw.application.internal.web.dto.ApplicationSubmittedDto;
 import com.fjut.jw.shared.common.ApiResponse;
+import com.fjut.jw.shared.common.PageResult;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -27,11 +32,38 @@ public class ApplicationController {
 
     private final ApplicationSubmitService submitService;
     private final ApplicationService applicationService;
+    private final ApplicationQueryService queryService;
 
     public ApplicationController(ApplicationSubmitService submitService,
-                                 ApplicationService applicationService) {
+                                 ApplicationService applicationService,
+                                 ApplicationQueryService queryService) {
         this.submitService = submitService;
         this.applicationService = applicationService;
+        this.queryService = queryService;
+    }
+
+    /**
+     * 全量申请列表(FR-APP,D-13,审核台):仅管理员;status/type 可选筛选,分页 page 从 1 起。
+     */
+    @GetMapping
+    public ApiResponse<PageResult<ApplicationListItemDto>> listAll(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String type,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(queryService.allApplications(status, type, page, size));
+    }
+
+    /**
+     * 我的申请列表(FR-APP,D-13,申请中心):仅教师;status/type 可选筛选,分页 page 从 1 起。
+     */
+    @GetMapping("/my")
+    public ApiResponse<PageResult<ApplicationListItemDto>> listMine(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String type,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(queryService.myApplications(status, type, page, size));
     }
 
     /**
