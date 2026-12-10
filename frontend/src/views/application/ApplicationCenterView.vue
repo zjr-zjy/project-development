@@ -212,6 +212,10 @@ const profileFieldOptions = [
 const TYPE_LABELS = { X: '新开课', T: '调停课', Y: '场地预约', C: '场地撤销', R: '成绩返回', M: '信息修改' }
 const STATUS_LABELS = { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回', WITHDRAWN: '已撤回' }
 const STATUS_COLORS = { PENDING: 'orange', APPROVED: 'green', REJECTED: 'red', WITHDRAWN: 'default' }
+// 注意:statusOptions 的 map 会立即调用 statusLabel,必须声明在 STATUS_LABELS 之后(TDZ)
+const statusOptions = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'].map((v) => ({ value: v, label: statusLabel(v) }))
+const weekdayOptions = Array.from({ length: 7 }, (_, i) => ({ value: i + 1, label: `星期${i + 1}` }))
+const periodOptions = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `第${i + 1}节` }))
 
 const statusOptions = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'].map((v) => ({ value: v, label: statusLabel(v) }))
 const weekdayOptions = Array.from({ length: 7 }, (_, i) => ({ value: i + 1, label: `星期${i + 1}` }))
