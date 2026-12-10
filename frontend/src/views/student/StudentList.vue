@@ -187,7 +187,7 @@ function onImported() {
         </a-button>
       </div>
 
-      <a-table :columns="columns" :data-source="rows" :loading="loading" row-key="id"
+      <a-table :columns="columns" :data-source="rows" :loading="loading" row-key="id" :scroll="{ x: 1000 }"
         :pagination="pagination" @change="handleTableChange" size="middle">
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'status'">
