@@ -1,6 +1,6 @@
 # 学校教务管理系统
 
-网络应用技术课程大作业。模块化单体:一个 Maven 工程、一个进程,按教务业务拆成六个模块,模块之间只通过根包公开 API 和领域事件通信,边界由 `ApplicationModules.verify()` 守护。
+网络应用技术课程大作业。模块化单体:一个 Maven 工程、一个进程,按教务业务拆成七个模块,模块之间只通过根包公开 API 和领域事件通信,边界由 `ApplicationModules.verify()` 守护。一期交付学籍/课程/选课/成绩闭环;二期新增场地排课与课表、学期配置、申请审核流(调课/停课/场地/代课)、附件与点名册、分项成绩与比例、教师学院归属。
 
 ## 技术栈
 
@@ -66,7 +66,8 @@ npm run dev
 ```
 jw/
 ├─ pom.xml / mvnw / mvnw.cmd
-├─ docs/                          # 任务日志、节点表、接口规范、错误码、自测清单
+├─ docs/                          # 任务日志、节点表、接口规范、错误码、部署与用户手册
+├─ deploy/                        # 部署资产(Nginx/NSSM/systemd/构建与备份脚本)
 ├─ src/main/java/com/fjut/jw/
 │  ├─ JwApplication.java
 │  ├─ shared/                     # A:通用底座(OPEN)
@@ -75,10 +76,11 @@ jw/
 │  ├─ student/ teacher/           # B
 │  ├─ course/                     # C
 │  ├─ enrollment/                 # D
-│  └─ grade/                      # E
+│  ├─ grade/                      # E
+│  └─ application/                # D(二期):申请审核流(调课/停课/场地/代课)
 ├─ src/main/resources/
 │  ├─ application.yml / application-dev.yml / application-prod.yml
-│  └─ db/migration/{shared,student,teacher,course,enrollment,grade}/
+│  └─ db/migration/{shared,student,teacher,course,enrollment,grade,application}/
 ├─ src/test/java/com/fjut/jw/
 └─ frontend/                      # Vue 3 + Ant Design Vue
 ```
@@ -87,12 +89,13 @@ jw/
 
 | 模块 | 主责 | 内容 | 状态 |
 |---|---|---|---|
-| shared | A | 工程骨架、登录权限、账户管理、审计、统一规范 | 已完成 A-01 ~ A-10 |
-| student | B | 学籍管理 | 待角色 B |
-| teacher | B | 教师档案 | 待角色 B |
-| course | C | 课程与开课 | 待角色 C |
-| enrollment | D | 选课、退课、名单 | 待角色 D |
-| grade | E | 成绩录入、发布、统计 | 待角色 E |
+| shared | A | 工程骨架、登录权限、账户管理、审计、菜单、统一规范 | 已完成(A-01~A-10、二期 A-11~A-15) |
+| student / teacher | B | 学籍、教师、主数据(学院/专业/学期)、演示种子、教师学院归属 | 已完成(B-01~B-08、二期 B-09~B-12) |
+| course | C | 课程与开课、场地、排课与冲突校验、三视角课表、空教室、学期配置 | 已完成(C-01~C-07、二期 C-08~C-14) |
+| enrollment | D | 选课、退课、名单、事件重试、申请审核流、点名册 | 已完成(D-01~D-08、二期 D-09~D-13) |
+| grade | E | 成绩录入(含分项)、发布、查询、统计、绩点、比例管理 | 已完成(E-01~E-10、二期 E-11~E-14) |
+
+五主机协作节点全量完成:一期 LE-01~LE-05 与二期 LE-06(集成测试)/LE-07(性能验收)已交付,LE-08(部署资产与文档更新)、LE-09(验收演示脚本)收官。
 
 模块依赖写在各自 `package-info.java` 的 `allowedDependencies` 里;`shared` 是 OPEN 模块,其余模块只能访问对方根包,不能碰 `internal`。跨模块越界会在 `ModuleStructureTest` 直接失败。
 
@@ -137,25 +140,34 @@ set DB_PASSWORD=你的本机MySQL密码
 mvnw.cmd test
 ```
 
-当前 28 个用例:认证流程 9、角色访问矩阵 6、账户管理 9、审计切面 2、模块边界 1、OpenAPI 1。前端构建:
+当前 **337 个用例全绿**(LE-07 基线):一期各模块 + 二期排课/申请/分项成绩/集成测试(Phase2IntegrationTest)/性能验收(Phase2PerformanceTest,按 12803 账户种子规模计量)。模块边界由 ModuleStructureTest 守护。前端构建:
 
 ```bash
 cd frontend && npm run build
 ```
 
+### 演示种子(dev profile,可选)
+
+```bat
+set JW_SEED_ENABLED=true
+mvnw.cmd spring-boot:run
+```
+
+种子幂等 upsert(重复启动不重复插):12803 个账户(5 管理员 + 200 教师 + 12598 学生)+ 演示课程/排课/选课数据,16 个演示账号清单见《验收演示脚本》。**生产环境严禁开启**。
+
 ## 规范与文档
 
 - [接口规范](docs/接口规范.md):统一返回、错误码分段、分页、认证、CSRF
-- [错误码表](docs/错误码.md):1001-1008、9000、9001,以及 2xxx-6xxx 预留段
-- [联调约定](docs/联调约定.md):地址、curl 登录流程、模块归属、检查表
-- [开发规范](docs/开发规范.md):模块边界、Flyway、事务、权限、敏感信息
-- [自测清单](docs/自测清单.md):自动用例与手工验收步骤
-- [提交规范](docs/提交规范.md):分支、提交模板
+- [错误码表](docs/错误码.md):1xxx~7xxx 全段(含二期 6010~6013/排课 4xxx 续段/申请 7xxx)
+- [课程接口文档](docs/课程接口文档.md):场地/排课/课表/空教室/学期配置(C 模块全量接口)
+- [选课接口文档](docs/选课接口文档.md) / [选课窗口与状态说明](docs/选课窗口与状态说明.md)
+- [扩展需求实施方案](docs/扩展需求实施方案.md):二期七模块总体方案
+- [部署与运维说明](docs/部署与运维说明.md) / [备份与恢复方案](docs/备份与恢复方案.md)
+- [用户手册](docs/用户手册.md) / [验收演示脚本](docs/验收演示脚本.md)
 - [任务日志](docs/任务日志.md) / [节点顺序表](docs/节点顺序表.md):五主机协作进度
 
 ## 已知限制
 
-- IntelliJ IDEA 社区版 2024.3 没有 Spring/Modulith 插件,用 Maven 面板和主类运行即可,不影响开发。
-- 学籍、教师、课程、选课、成绩页面目前是占位页,由角色 B/C/D/E 接入。
+- IntelliJ IDEA 社区版没有 Spring/Modulith 插件,用 Maven 面板和主类运行即可,不影响开发。
 - 审计日志保留 180 天是运维要求,当前只负责写入,归档策略部署时配置。
 - Git 远程仓库地址由管理员补充;推送前把本机 git 身份改成真实姓名和邮箱。
