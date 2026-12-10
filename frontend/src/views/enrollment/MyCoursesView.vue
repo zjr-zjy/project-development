@@ -47,6 +47,10 @@ const myRef = ref(null)
 function refreshAll() {
   availableRef.value?.fetchData?.()
   myRef.value?.fetchData?.()
+  // 选课/退课后自动切到"我的选课"标签展示最新状态
+  if (isStudent.value) {
+    activeTab.value = 'my'
+  }
 }
 </script>
 
