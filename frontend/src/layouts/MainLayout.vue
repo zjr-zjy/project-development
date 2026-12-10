@@ -68,6 +68,10 @@ const menuItems = computed(() => {
   if (store.user?.role === 'ADMIN' && !items.some((item) => item.path === '/admin/semester-configs')) {
     items.push({ path: '/admin/semester-configs', label: '学期配置' })
   }
+  // 我的课表入口(C-12):管理员本地追加,按学号代查学生课表
+  if (store.user?.role === 'ADMIN' && !items.some((item) => item.path === '/my-timetable')) {
+    items.push({ path: '/my-timetable', label: '我的课表' })
+  }
   return items
 })
 

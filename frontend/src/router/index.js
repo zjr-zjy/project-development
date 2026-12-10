@@ -135,7 +135,7 @@ const routes = [
         path: 'my-timetable',
         name: 'my-timetable',
         component: TimetableView,
-        meta: { title: '我的课表', roles: ['STUDENT', 'TEACHER'], owner: 'C' },
+        meta: { title: '我的课表', roles: ['STUDENT', 'TEACHER', 'ADMIN'], owner: 'C' },
       },
       {
         path: 'profile',

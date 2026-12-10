@@ -21,6 +21,13 @@
         style="width: 200px"
         @press-enter="loadTimetable"
       />
+      <a-input
+        v-if="activeTab === 'mine' && store.user?.role === 'ADMIN'"
+        v-model:value="adminStudentNo"
+        placeholder="学号代查,如 202201011001"
+        style="width: 200px"
+        @press-enter="loadTimetable"
+      />
       <a-button type="primary" :loading="loading" @click="loadTimetable">查询</a-button>
     </div>
 
@@ -95,6 +102,7 @@ const store = useUserStore()
 const activeTab = ref('mine')
 const semester = ref(currentSemester())
 const className = ref('')
+const adminStudentNo = ref('')
 const loading = ref(false)
 const timetable = ref(null)
 
@@ -149,6 +157,9 @@ async function loadTimetable() {
       data = await classTimetable({ className: className.value.trim(), semester: semester.value })
     } else if (store.user?.role === 'TEACHER') {
       data = await teacherTimetable({ semester: semester.value })
+    } else if (store.user?.role === 'ADMIN') {
+      // 管理员(C-12):按学号代查学生课表;未输学号时接口报参数缺失,由拦截器提示
+      data = await studentTimetable({ semester: semester.value, studentNo: adminStudentNo.value.trim() })
     } else {
       data = await studentTimetable({ semester: semester.value })
     }
