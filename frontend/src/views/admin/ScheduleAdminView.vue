@@ -46,7 +46,7 @@
           {{ record.courseNo }} {{ record.courseName }}
         </template>
         <template v-else-if="column.key === 'slot'">
-          第{{ record.dayOfWeek }}天 第{{ record.sectionStart }}-{{ record.sectionEnd }}节
+          {{ DAY_LABEL[record.dayOfWeek] }} 第{{ record.sectionStart }}-{{ record.sectionEnd }}节
         </template>
         <template v-else-if="column.key === 'venue'">
           {{ record.venueId }} {{ record.venueName }}
