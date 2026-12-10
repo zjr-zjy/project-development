@@ -238,10 +238,13 @@ class RoleAccessMatrixTest {
                         .with(csrf().asHeader()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(1005));
-        // 管理员放行至业务层(业务未交付前 404)
+        // 管理员放行至业务层;D-11 交付后 review 编排可达,申请不存在返回 7007
         mockMvc.perform(post("/api/applications/1/review")
                         .session(login("adm_a14_2"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"APPROVE\"}")
                         .with(csrf().asHeader()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(7007));
     }
 }

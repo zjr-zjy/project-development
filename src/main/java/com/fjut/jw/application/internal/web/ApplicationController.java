@@ -1,28 +1,37 @@
 package com.fjut.jw.application.internal.web;
 
+import com.fjut.jw.application.internal.application.ApplicationService;
 import com.fjut.jw.application.internal.application.ApplicationSubmitService;
+import com.fjut.jw.application.internal.model.Application;
+import com.fjut.jw.application.internal.web.dto.ApplicationReviewRequest;
+import com.fjut.jw.application.internal.web.dto.ApplicationReviewedDto;
 import com.fjut.jw.application.internal.web.dto.ApplicationSubmitRequest;
 import com.fjut.jw.application.internal.web.dto.ApplicationSubmittedDto;
 import com.fjut.jw.shared.common.ApiResponse;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 申请提交接口(FR-APP,角色 D,D-10):POST /api/applications 六类申请提交。
- * URL 层不做角色限制(SecurityConfig 以 authenticated 兜底),
- * 管理员/学生发起不被拦截,由业务层统一返回 7004——这是 7004 可达性的前提;
- * 申请人仅教师的数据级校验在 ApplicationSubmitService 内落实。
+ * 申请提交与审核接口(FR-APP,角色 D,D-10/D-11)。
+ * POST /api/applications 提交:URL 层 authenticated 兜底不拦角色,
+ * 管理员/学生发起不被拦截,由业务层统一返回 7004——这是 7004 可达性的前提。
+ * POST /api/applications/{appId}/review 审核:URL 层已限 ADMIN(SecurityConfig),
+ * 业务层 requireRole(ADMIN) 双重校验;通过后副作用同事务立即执行。
  */
 @RestController
 @RequestMapping("/api/applications")
 public class ApplicationController {
 
     private final ApplicationSubmitService submitService;
+    private final ApplicationService applicationService;
 
-    public ApplicationController(ApplicationSubmitService submitService) {
+    public ApplicationController(ApplicationSubmitService submitService,
+                                 ApplicationService applicationService) {
         this.submitService = submitService;
+        this.applicationService = applicationService;
     }
 
     /**
@@ -32,5 +41,21 @@ public class ApplicationController {
     @PostMapping
     public ApiResponse<ApplicationSubmittedDto> submit(@RequestBody ApplicationSubmitRequest request) {
         return ApiResponse.ok(submitService.submit(request.type(), request.payload()));
+    }
+
+    /**
+     * 审核申请(FR-APP,D-11):body 为 { action, reason };仅管理员(URL 层 403 由 SecurityConfig 兜底)。
+     * APPROVE → 副作用同事务执行(失败 7005 回滚);REJECT → 原因必填;终态再审核 7003,申请不存在 7007。
+     */
+    @PostMapping("/{appId}/review")
+    public ApiResponse<ApplicationReviewedDto> review(@PathVariable String appId,
+                                                      @RequestBody ApplicationReviewRequest request) {
+        Application application = applicationService.review(appId, request.action(), request.reason());
+        return ApiResponse.ok(new ApplicationReviewedDto(
+                application.getAppId(),
+                application.getType(),
+                application.getStatus(),
+                application.getReviewerId(),
+                application.getRejectReason()));
     }
 }

@@ -5,40 +5,71 @@ import com.fjut.jw.application.internal.model.Application;
 import com.fjut.jw.application.internal.repository.ApplicationRepository;
 import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
+import com.fjut.jw.shared.security.CurrentUserDto;
+import com.fjut.jw.shared.security.CurrentUserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
 /**
- * 申请状态机服务(D-09)。
- * 状态机:待审核 → 通过(副作用同事务立即执行,D-11 接入 Port) / 驳回(原因必填);
- *         待审核 → 已撤回(仅申请人本人)。
- * 通过/驳回/已撤回均为终态,非法再流转返回 7003;
- * 申请不存在或不属于本人统一 7007(口径同 5007,不区分不存在与越权);
- * 审核人身份校验(仅 ADMIN,权限点 APP_REVIEW)在接口层由 D-11 落实,本服务只做状态机与内容校验。
+ * 申请状态机与审核编排服务(D-09 状态机 / D-11 副作用接线)。
+ * 审核仅管理员(APP_REVIEW 权限,URL 层 + 本服务 requireRole 双重校验):
+ * 通过 → 副作用同事务立即执行(失败 7005 整体回滚,申请保持待审核)→ 置 APPROVED;
+ * 驳回(原因必填) → REJECTED,不产生任何副作用。
+ * 状态机:待审核 → 通过 / 驳回 / 已撤回(仅申请人本人);终态再流转返回 7003;
+ * 申请不存在或不属于本人统一 7007(口径同 5007,不区分不存在与越权)。
  */
 @Service
 public class ApplicationService {
+
+    /** 审核动作字典 */
+    public static final String ACTION_APPROVE = "APPROVE";
+    public static final String ACTION_REJECT = "REJECT";
 
     /** 驳回原因长度上限,与 V7007 reject_reason VARCHAR(200) 一致 */
     private static final int REJECT_REASON_MAX = 200;
 
     private final ApplicationRepository applicationRepository;
+    private final ApplicationSideEffects sideEffects;
+    private final CurrentUserService currentUserService;
 
-    public ApplicationService(ApplicationRepository applicationRepository) {
+    public ApplicationService(ApplicationRepository applicationRepository,
+                              ApplicationSideEffects sideEffects,
+                              CurrentUserService currentUserService) {
         this.applicationRepository = applicationRepository;
+        this.sideEffects = sideEffects;
+        this.currentUserService = currentUserService;
     }
 
     /**
-     * 审核通过:PENDING → APPROVED,记录审核人与审核时间。
-     * 副作用 Port 调用(建课/改排课/占释场地/成绩回退/档案更新)由 D-11 在同一事务内接入;
-     * Port 失败整体回滚为待审核并返回 7005,禁止"审核通过但副作用未发生"的悬空态。
+     * 审核编排(D-11):仅管理员;action=APPROVE → 副作用同事务执行后置通过,
+     * action=REJECT → 驳回(原因必填);其他动作 9000。
+     * reviewer_id 记管理员工号(账户 username),operator_id 用管理员账户主键留痕。
      */
     @Transactional
-    public Application approve(String appId, String reviewerId) {
+    public Application review(String appId, String action, String reason) {
+        CurrentUserDto admin = currentUserService.requireRole(
+                com.fjut.jw.shared.security.Role.ADMIN);
+        return switch (action == null ? "" : action) {
+            case ACTION_APPROVE -> approve(appId, admin.username(), admin.userId());
+            case ACTION_REJECT -> reject(appId, admin.username(), reason);
+            default -> throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "审核动作非法,须为 APPROVE 或 REJECT: " + action);
+        };
+    }
+
+    /**
+     * 审核通过:PENDING → APPROVED。副作用在同一事务内先执行(D-11),
+     * 副作用抛异常时整体回滚为待审核并返回 7005,禁止"审核通过但副作用未发生"的悬空态。
+     *
+     * @param operatorUserId 审核管理员账户主键(副作用留痕用,如成绩返回 grade_change_log)
+     */
+    @Transactional
+    public Application approve(String appId, String reviewerId, Long operatorUserId) {
         Application application = requireApplication(appId);
         requirePending(application);
+        sideEffects.execute(application, operatorUserId);
         application.setStatus(ApplicationStatus.APPROVED.value());
         application.setReviewerId(reviewerId);
         application.setReviewTime(LocalDateTime.now());
