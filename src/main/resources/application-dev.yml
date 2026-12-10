@@ -10,6 +10,17 @@ spring:
       ddl-auto: none
     open-in-view: false
     show-sql: true
+
+# 成绩录入期(E-05,6008 fail-closed):仅 dev 演示环境预置常用学期,生产环境在 application-prod.yml 按学期正式配置
+jw:
+  grade:
+    entry-periods:
+      "2026-2027-1":
+        start: "2026-12-01 00:00:00"
+        end: "2027-01-31 23:59:59"
+      "2025-2026-2":
+        start: "2026-06-01 00:00:00"
+        end: "2026-07-31 23:59:59"
     properties:
       hibernate:
         jdbc:
