@@ -109,8 +109,9 @@
                 :options="venueOptions"
                 :loading="venueLoading"
                 show-search
-                option-filter-prop="label"
-                placeholder="仅可用场地,可按编号搜索"
+                :filter-option="false"
+                placeholder="输入楼栋号筛选可用场地,如 GJ01"
+                @search="onVenueSearch"
               />
             </a-form-item>
           </a-col>
@@ -167,7 +168,9 @@
                 :options="venueOptions"
                 :loading="venueLoading"
                 show-search
-                option-filter-prop="label"
+                :filter-option="false"
+                placeholder="输入楼栋号筛选可用场地,如 GJ01"
+                @search="onVenueSearch"
               />
             </a-form-item>
           </a-col>
@@ -271,7 +274,6 @@ const editForm = reactive({
 
 onMounted(() => {
   fetchData()
-  loadVenues()
 })
 
 async function fetchData() {
@@ -310,20 +312,31 @@ function handleTableChange(page) {
   fetchData()
 }
 
-// 可用场地全集(638 间以内一次拉取),排课仅可选可用状态场地
-async function loadVenues() {
-  venueLoading.value = true
-  try {
-    const data = await listVenues({ status: '可用', page: 1, size: 800 })
-    venueOptions.value = (data.items || []).map((v) => ({
-      value: v.venueId,
-      label: `${v.venueId} ${v.venueName}(容量${v.capacity})`,
-    }))
-  } catch {
-    // 错误提示由 axios 拦截器统一处理
-  } finally {
-    venueLoading.value = false
+// 场地选项按楼栋远程搜索:后端分页 size 上限 100,638 间场地无法一次拉全,
+// 输入楼栋号前缀(编号前 4 位)加载该栋可用场地,再从结果中选具体房间
+let venueSearchTimer = null
+
+function onVenueSearch(keyword) {
+  clearTimeout(venueSearchTimer)
+  const match = (keyword || '').trim().toUpperCase().match(/^([GBN][JS]\d{2})/)
+  if (!match) {
+    venueOptions.value = []
+    return
   }
+  venueSearchTimer = setTimeout(async () => {
+    venueLoading.value = true
+    try {
+      const data = await listVenues({ building: match[1], status: '可用', page: 1, size: 100 })
+      venueOptions.value = (data.items || []).map((v) => ({
+        value: v.venueId,
+        label: `${v.venueId} ${v.venueName}(容量${v.capacity})`,
+      }))
+    } catch {
+      // 错误提示由 axios 拦截器统一处理
+    } finally {
+      venueLoading.value = false
+    }
+  }, 250)
 }
 
 function openCreate() {
@@ -344,7 +357,8 @@ async function loadCourseOptions() {
   if (!form.semester) return
   courseLoading.value = true
   try {
-    const data = await listCourses({ semester: form.semester, page: 1, size: 200 })
+    // 后端分页 size 上限 100:一学期超过 100 个教学班时需按名称关键字缩小范围
+    const data = await listCourses({ semester: form.semester, page: 1, size: 100 })
     courseOptions.value = (data.items || []).map((c) => ({
       value: c.id,
       label: `${c.courseNo} ${c.name}${c.teachingClassNo ? '(' + c.teachingClassNo + ')' : ''}`,
@@ -395,6 +409,8 @@ async function openEdit(record) {
     editForm.sectionEnd = detail.sectionEnd
     editForm.weeks = detail.weeks
     editForm.venueId = detail.venueId
+    // 按当前场地楼栋预载选项,避免编辑下拉显示裸编号
+    onVenueSearch(detail.venueId)
   } catch {
     editOpen.value = false
   }
