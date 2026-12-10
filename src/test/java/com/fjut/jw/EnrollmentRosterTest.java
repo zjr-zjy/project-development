@@ -44,7 +44,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class EnrollmentRosterTest {
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -101,7 +107,7 @@ class EnrollmentRosterTest {
         createAccount("admin_d05", "Passw0rd", Role.ADMIN, 1);
         adminSession = login("admin_d05", "Passw0rd");
 
-        long teacherId = createTeacher("T2026941", "名单王老师");
+        long teacherId = createTeacher("T01941", "名单王老师");
         createOpenCourse("CS940", "名单校验课程甲", 60, teacherId);
         createOpenCourse("CS941", "名单校验课程乙", 60, teacherId);
         studentSession = createAndLoginStudent("3248929401", "名单甲");
@@ -200,7 +206,7 @@ class EnrollmentRosterTest {
         enroll(studentSession, courseA);
 
         // 本课程任课教师:可看名单
-        MockHttpSession owner = login("T2026941", "026941");
+        MockHttpSession owner = login("T01941", "T01941");
         mockMvc.perform(get("/api/enrollments/course/" + courseA)
                         .session(owner))
                 .andExpect(status().isOk())
@@ -209,8 +215,8 @@ class EnrollmentRosterTest {
 
         // 其他教师(另一门课的任课教师):查看非本人课程 403
         // (CS941 的任课教师仍是名单王老师,这里构造第二个教师验证越权)
-        createTeacher("T2026942", "名单李老师");
-        MockHttpSession other = login("T2026942", "026942");
+        createTeacher("T01942", "名单李老师");
+        MockHttpSession other = login("T01942", "T01942");
         mockMvc.perform(get("/api/enrollments/course/" + courseA)
                         .session(other))
                 .andExpect(status().isForbidden())
@@ -249,7 +255,7 @@ class EnrollmentRosterTest {
         assertThat(csv).contains("名单甲");
 
         // 教师导出:403(导出仅管理员)
-        MockHttpSession owner = login("T2026941", "026941");
+        MockHttpSession owner = login("T01941", "T01941");
         mockMvc.perform(get("/api/enrollments/course/" + courseA + "/export")
                         .session(owner))
                 .andExpect(status().isForbidden())
@@ -298,11 +304,15 @@ class EnrollmentRosterTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         createdTeacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

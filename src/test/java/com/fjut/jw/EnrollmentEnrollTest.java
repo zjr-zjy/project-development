@@ -40,7 +40,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class EnrollmentEnrollTest {
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -110,7 +116,7 @@ class EnrollmentEnrollTest {
 
     @Test
     void enroll_success_deductsCapacity() throws Exception {
-        long teacherId = createTeacher("T2026901", "选课王老师");
+        long teacherId = createTeacher("T01901", "选课王老师");
         long courseId = createOpenCourse("CS901", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929001", "选课甲");
 
@@ -140,7 +146,7 @@ class EnrollmentEnrollTest {
 
     @Test
     void enroll_duplicate_returns5004_andNoSeatLeak() throws Exception {
-        long teacherId = createTeacher("T2026902", "选课李老师");
+        long teacherId = createTeacher("T01902", "选课李老师");
         long courseId = createOpenCourse("CS902", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929002", "选课乙");
 
@@ -169,7 +175,7 @@ class EnrollmentEnrollTest {
 
     @Test
     void enroll_reenrollAfterDrop_reusesRowWithoutNewInsert() throws Exception {
-        long teacherId = createTeacher("T2026903", "选课张老师");
+        long teacherId = createTeacher("T01903", "选课张老师");
         long courseId = createOpenCourse("CS903", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929003", "选课丙");
 
@@ -223,7 +229,7 @@ class EnrollmentEnrollTest {
 
     @Test
     void enroll_suspendedStudent_returns5001() throws Exception {
-        long teacherId = createTeacher("T2026904", "选课陈老师");
+        long teacherId = createTeacher("T01904", "选课陈老师");
         long courseId = createOpenCourse("CS904", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248929004", "选课丁");
 
@@ -250,7 +256,7 @@ class EnrollmentEnrollTest {
 
     @Test
     void enroll_courseNotOpen_returns5003() throws Exception {
-        long teacherId = createTeacher("T2026905", "选课刘老师");
+        long teacherId = createTeacher("T01905", "选课刘老师");
         long courseId = createCourse("CS905", 60, teacherId, "待开放");
         MockHttpSession student = createAndLoginStudent("3248929005", "选课戊");
 
@@ -268,7 +274,7 @@ class EnrollmentEnrollTest {
 
     @Test
     void enroll_capacityFull_returns5002_andRollsBackSeat() throws Exception {
-        long teacherId = createTeacher("T2026906", "选课黄老师");
+        long teacherId = createTeacher("T01906", "选课黄老师");
         long courseId = createOpenCourse("CS906", 1, teacherId);
         MockHttpSession first = createAndLoginStudent("3248929006", "选课己");
         MockHttpSession second = createAndLoginStudent("3248929007", "选课庚");
@@ -296,21 +302,21 @@ class EnrollmentEnrollTest {
 
     @Test
     void enroll_roleAndAuthGuard() throws Exception {
-        long teacherId = createTeacher("T2026907", "选课周老师");
+        long teacherId = createTeacher("T01907", "选课周老师");
         long courseId = createOpenCourse("CS907", 60, teacherId);
 
         // 教师越权:403
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"T2026908\",\"name\":\"选课吴老师\",\"gender\":\"女\",\"department\":\"网络工程系\"}")
+                        .content("{\"teacherNo\":\"T01908\",\"name\":\"选课吴老师\",\"gender\":\"女\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
-        createdTeacherNos.add("T2026908");
-        createdUsernames.add("T2026908");
+        createdTeacherNos.add("T01908");
+        createdUsernames.add("T01908");
         // 关联账户初始密码为工号后 6 位
-        MockHttpSession teacher = login("T2026908", "026908");
+        MockHttpSession teacher = login("T01908", "T01908");
 
         mockMvc.perform(post("/api/enrollments")
                         .session(teacher)
@@ -348,11 +354,15 @@ class EnrollmentEnrollTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         createdTeacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

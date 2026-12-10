@@ -48,7 +48,13 @@ class GradeAdminModifyTest {
     private static final long TEST_ID_BASE = 910000L;
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -100,8 +106,8 @@ class GradeAdminModifyTest {
         adminUserId = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 loginUserInfo("admin_e07", "Passw0rd"), "$.data.userId"));
 
-        teacherId = createTeacher("T2026961", "修改孙老师");
-        teacherSession = login("T2026961", "026961");
+        teacherId = createTeacher("T01961", "修改孙老师");
+        teacherSession = login("T01961", "T01961");
         courseId = createCourse("GM9101", teacherId, "2026-2027-1");
     }
 
@@ -351,11 +357,15 @@ class GradeAdminModifyTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         teacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

@@ -5,6 +5,8 @@ import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.common.PageResult;
 import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.student.CollegeApi;
+import com.fjut.jw.student.CollegeDto;
 import com.fjut.jw.teacher.TeacherApi;
 import com.fjut.jw.teacher.TeacherBasicDto;
 import com.fjut.jw.teacher.TeacherOptionDto;
@@ -24,35 +26,47 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 教师档案业务(FR-TEA-01/02,角色 B)。
  * 新增与账户创建在同一事务内:AccountApi 失败则教师记录一并回滚,不产生无账户档案。
  * 工号创建后不可修改;教师不物理删除,停用处理在 B-06 提供。
+ * B-12 归属增强:新数据强制学院归属(CollegeApi 校验),工号须为 T+学院号(2位)+流水(3位)且与归属学院一致,
+ * department 文本由学院名落库保持与回填口径一致。
  */
 @Service
 public class TeacherService {
 
     private final TeacherRepository repository;
     private final AccountApi accountApi;
+    private final CollegeApi collegeApi;
 
-    public TeacherService(TeacherRepository repository, AccountApi accountApi) {
+    public TeacherService(TeacherRepository repository, AccountApi accountApi, CollegeApi collegeApi) {
         this.repository = repository;
         this.accountApi = accountApi;
+        this.collegeApi = collegeApi;
     }
 
     /**
      * 新增教师并创建关联账户(用户名=工号),同一事务。
+     * B-12:collegeId 必填且必须存在;工号第 1~2 位数字须与学院号一致;department 由学院名落库。
      */
     @Transactional
     public Long create(TeacherCreateRequest request) {
+        CollegeDto college = requireCollege(request.collegeId());
+        checkTeacherNoMatchesCollege(request.teacherNo(), college);
         if (repository.existsByTeacherNo(request.teacherNo())) {
             throw new BusinessException(ErrorCode.TEACHER_NO_EXISTS);
         }
         Teacher teacher = new Teacher();
         applyFields(teacher, request.name(), request.gender(), request.title(),
-                request.department(), request.qualification(), request.phone(), request.email());
+                request.qualification(), request.phone(), request.email());
         teacher.setTeacherNo(request.teacherNo());
+        teacher.setCollegeId(Long.valueOf(college.id()));
+        teacher.setDepartment(college.name());
         teacher = repository.save(teacher);
         // 账户创建失败时随本事务回滚;用户名重复抛 1008
         accountApi.createLinkedAccount(request.teacherNo(), Role.TEACHER, teacher.getId());
@@ -61,14 +75,48 @@ public class TeacherService {
 
     /**
      * 编辑教师信息(FR-TEA-01):工号不可修改,teacherNo 不在更新请求中,即使携带也忽略。
+     * B-12:collegeId 提供时校验存在并更新归属,department 同步为学院名;不提供则保持原归属。
      */
     @Transactional
     public void update(Long id, TeacherUpdateRequest request) {
         Teacher teacher = repository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "教师不存在"));
+        String departmentName = teacher.getDepartment();
+        if (request.collegeId() != null) {
+            CollegeDto college = requireCollege(request.collegeId());
+            teacher.setCollegeId(Long.valueOf(college.id()));
+            departmentName = college.name();
+        }
         applyFields(teacher, request.name(), request.gender(), request.title(),
-                request.department(), request.qualification(), request.phone(), request.email());
+                request.qualification(), request.phone(), request.email());
+        teacher.setDepartment(departmentName);
         repository.save(teacher);
+    }
+
+    /**
+     * B-12:学院归属校验——collegeId 必须存在(排除 00 教务处哨兵);返回学院 DTO(CollegeDto.id 为字符串契约)。
+     */
+    private CollegeDto requireCollege(Long collegeId) {
+        if (collegeId == null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "所属学院不能为空");
+        }
+        String idStr = String.valueOf(collegeId);
+        return collegeApi.listAll().stream()
+                .filter(c -> idStr.equals(c.id()))
+                .filter(c -> !"00".equals(c.collegeNo()))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "所属学院不存在"));
+    }
+
+    /**
+     * B-12:工号规则校验——T+学院号(2位)+流水(3位),第 1~2 位数字须与学院号一致(如 T01001 属 01 学院)。
+     */
+    private void checkTeacherNoMatchesCollege(String teacherNo, CollegeDto college) {
+        String collegePart = teacherNo.substring(1, 3);
+        if (!collegePart.equals(college.collegeNo())) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "工号学院位(" + collegePart + ")与所属学院号(" + college.collegeNo() + ")不一致");
+        }
     }
 
     /**
@@ -98,7 +146,8 @@ public class TeacherService {
         };
         Page<Teacher> result = repository.findAll(spec,
                 PageRequest.of(Math.max(page, 1) - 1, Math.min(Math.max(size, 1), 100), Sort.by("id")));
-        return PageResult.of(result.map(this::toListDto));
+        Map<Long, String> collegeNames = collegeNameMap();
+        return PageResult.of(result.map(t -> toListDto(t, collegeNames)));
     }
 
     /**
@@ -148,6 +197,21 @@ public class TeacherService {
     }
 
     /**
+     * 按工号查在职教师(C-12 扩展,教师课表身份映射):不存在或已停用返回 null,不抛异常。
+     */
+    @Transactional(readOnly = true)
+    public TeacherOptionDto getByTeacherNo(String teacherNo) {
+        if (!hasText(teacherNo)) {
+            return null;
+        }
+        return repository.findAll().stream()
+                .filter(t -> teacherNo.equals(t.getTeacherNo()) && "在职".equals(t.getStatus()))
+                .findFirst()
+                .map(t -> new TeacherOptionDto(t.getId(), t.getTeacherNo(), t.getName(), t.getDepartment()))
+                .orElse(null);
+    }
+
+    /**
      * 教师是否可用于任课(B-06):存在且在职;课程保存与开放选课前校验。
      */
     @Transactional(readOnly = true)
@@ -174,25 +238,34 @@ public class TeacherService {
     public TeacherMeDto getMyProfile(Long teacherId) {
         Teacher teacher = repository.findById(teacherId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "教师不存在"));
+        Map<Long, String> collegeNames = collegeNameMap();
         return new TeacherMeDto(String.valueOf(teacher.getId()), teacher.getTeacherNo(), teacher.getName(),
                 teacher.getGender(), teacher.getTitle(), teacher.getDepartment(), teacher.getQualification(),
+                collegeNames.getOrDefault(teacher.getCollegeId(), ""),
                 teacher.getPhone(), teacher.getEmail(), teacher.getStatus());
     }
 
     private void applyFields(Teacher teacher, String name, String gender, String title,
-                             String department, String qualification, String phone, String email) {
+                             String qualification, String phone, String email) {
         teacher.setName(name);
         teacher.setGender(gender);
         teacher.setTitle(blankToNull(title));
-        teacher.setDepartment(department);
         teacher.setQualification(blankToNull(qualification));
         teacher.setPhone(blankToNull(phone));
         teacher.setEmail(blankToNull(email));
     }
 
-    private TeacherListDto toListDto(Teacher teacher) {
+    /** 学院 id→名称映射(一次读取,列表与详情共用;CollegeDto.id 为字符串契约,键转 Long) */
+    private Map<Long, String> collegeNameMap() {
+        return collegeApi.listAll().stream()
+                .collect(Collectors.toMap(c -> Long.valueOf(c.id()), CollegeDto::name, (a, b) -> a));
+    }
+
+    private TeacherListDto toListDto(Teacher teacher, Map<Long, String> collegeNames) {
         return new TeacherListDto(String.valueOf(teacher.getId()), teacher.getTeacherNo(), teacher.getName(),
                 teacher.getGender(), teacher.getTitle(), teacher.getDepartment(), teacher.getQualification(),
+                teacher.getCollegeId() == null ? null : String.valueOf(teacher.getCollegeId()),
+                collegeNames.getOrDefault(teacher.getCollegeId(), ""),
                 maskPhone(teacher.getPhone()), maskEmail(teacher.getEmail()), teacher.getStatus());
     }
 

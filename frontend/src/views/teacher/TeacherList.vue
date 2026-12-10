@@ -29,6 +29,7 @@ const columns = [
   { title: '姓名', dataIndex: 'name', key: 'name', width: 100 },
   { title: '性别', dataIndex: 'gender', key: 'gender', width: 70 },
   { title: '职称', dataIndex: 'title', key: 'title', width: 110 },
+  { title: '学院', dataIndex: 'collegeName', key: 'collegeName', width: 130 },
   { title: '院系', dataIndex: 'department', key: 'department' },
   { title: '任教资格', dataIndex: 'qualification', key: 'qualification', ellipsis: true },
   { title: '手机号', dataIndex: 'phoneMasked', key: 'phoneMasked', width: 130 },

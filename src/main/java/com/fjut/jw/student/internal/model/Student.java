@@ -40,6 +40,14 @@ public class Student {
     @Column(nullable = false, length = 100)
     private String major;
 
+    /** 所属学院关联(college.id);存量回填失败保留 NULL,新数据经学院号/专业号强制关联(B-10) */
+    @Column(name = "college_id")
+    private Long collegeId;
+
+    /** 所属专业关联(major.id);存量回填失败保留 NULL,新数据经学院号/专业号强制关联(B-10) */
+    @Column(name = "major_id")
+    private Long majorId;
+
     /** 4 位入学年份 */
     @Column(name = "grade_year", nullable = false)
     private Integer gradeYear;
@@ -106,6 +114,22 @@ public class Student {
 
     public void setMajor(String major) {
         this.major = major;
+    }
+
+    public Long getCollegeId() {
+        return collegeId;
+    }
+
+    public void setCollegeId(Long collegeId) {
+        this.collegeId = collegeId;
+    }
+
+    public Long getMajorId() {
+        return majorId;
+    }
+
+    public void setMajorId(Long majorId) {
+        this.majorId = majorId;
     }
 
     public Integer getGradeYear() {

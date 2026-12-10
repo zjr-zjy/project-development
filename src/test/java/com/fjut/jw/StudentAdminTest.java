@@ -46,6 +46,12 @@ class StudentAdminTest {
     private UserAccountRepository accountRepository;
 
     @Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     private final List<String> createdStudentNos = new ArrayList<>();
@@ -181,7 +187,7 @@ class StudentAdminTest {
         mockMvc.perform(put("/api/students/" + before.getId())
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"9999999999\",\"name\":\"钱五五\",\"gender\":\"男\","
+                        .content("{\"studentNo\":\"9999999999\",\"name\":\"钱五五\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2409\",\"major\":\"物联网工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"13600004111\",\"email\":\"q5@example.com\",\"enrollDate\":\"2024-09-01\"}")
                         .with(csrf().asHeader()))

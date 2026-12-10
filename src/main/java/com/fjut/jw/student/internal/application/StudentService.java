@@ -5,7 +5,12 @@ import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.common.PageResult;
 import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.student.StudentRosterDto;
+import com.fjut.jw.student.internal.model.College;
+import com.fjut.jw.student.internal.model.Major;
 import com.fjut.jw.student.internal.model.Student;
+import com.fjut.jw.student.internal.repository.CollegeRepository;
+import com.fjut.jw.student.internal.repository.MajorRepository;
 import com.fjut.jw.student.internal.repository.StudentRepository;
 import com.fjut.jw.student.internal.web.dto.StudentCreateRequest;
 import com.fjut.jw.student.internal.web.dto.StudentListDto;
@@ -27,16 +32,22 @@ import java.util.List;
  * 学生档案业务(FR-STU-01/02,角色 B)。
  * 新增与账户创建在同一事务内:AccountApi 失败则学生记录一并回滚,不产生无账户档案。
  * 学号创建后不可修改;学生不物理删除,处理走 B-03 状态变更。
+ * B-10 起支持学院/专业关联落库(编号校验)与在校(在读/延毕)学生名册查询(供角色 C/D)。
  */
 @Service
 public class StudentService {
 
     private final StudentRepository repository;
     private final AccountApi accountApi;
+    private final MajorRepository majorRepository;
+    private final CollegeRepository collegeRepository;
 
-    public StudentService(StudentRepository repository, AccountApi accountApi) {
+    public StudentService(StudentRepository repository, AccountApi accountApi,
+                          MajorRepository majorRepository, CollegeRepository collegeRepository) {
         this.repository = repository;
         this.accountApi = accountApi;
+        this.majorRepository = majorRepository;
+        this.collegeRepository = collegeRepository;
     }
 
     /**
@@ -51,6 +62,7 @@ public class StudentService {
         applyFields(student, request.name(), request.gender(), request.className(),
                 request.major(), request.gradeYear(), request.phone(), request.email(), request.enrollDate());
         student.setStudentNo(request.studentNo());
+        applyMajorAssociation(student, request.collegeNo(), request.majorNo());
         student = repository.save(student);
         // 账户创建失败时随本事务回滚;用户名重复抛 1008
         accountApi.createLinkedAccount(request.studentNo(), Role.STUDENT, student.getId());
@@ -66,6 +78,7 @@ public class StudentService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "学生不存在"));
         applyFields(student, request.name(), request.gender(), request.className(),
                 request.major(), request.gradeYear(), request.phone(), request.email(), request.enrollDate());
+        applyMajorAssociation(student, request.collegeNo(), request.majorNo());
         repository.save(student);
     }
 
@@ -90,13 +103,14 @@ public class StudentService {
     }
 
     /**
-     * 学籍状态机:在读→休学/退学/毕业;休学→在读/退学;退学、毕业为终态。
-     * 如与学校教务规定不一致,以学校规定为准并同步修改校验与测试。
+     * 学籍状态机:在读→休学/退学/毕业/延毕;休学→在读/退学;延毕→在读/退学/毕业;退学、毕业为终态。
+     * 延毕为 B-10 二期扩展状态(拍板:延毕生保留原学号,状态单独标记);如与学校教务规定不一致,以学校规定为准并同步修改校验与测试。
      */
     private boolean canTransit(String from, String to) {
         return switch (from) {
-            case "在读" -> "休学".equals(to) || "退学".equals(to) || "毕业".equals(to);
+            case "在读" -> "休学".equals(to) || "退学".equals(to) || "毕业".equals(to) || "延毕".equals(to);
             case "休学" -> "在读".equals(to) || "退学".equals(to);
+            case "延毕" -> "在读".equals(to) || "退学".equals(to) || "毕业".equals(to);
             default -> false;
         };
     }
@@ -154,6 +168,71 @@ public class StudentService {
         student.setPhone(blankToNull(phone));
         student.setEmail(blankToNull(email));
         student.setEnrollDate(enrollDate);
+    }
+
+    /**
+     * 学院/专业关联落库(B-10 新数据强制关联):两编号同给或同缺,缺省不建立/不改动关联(存量回填兜底);
+     * 专业号不存在 2015、学院号不存在 2016、学院号与专业号不匹配 2017、专业文本与专业号不一致 9000。
+     * 关联成功后专业文本同步为专业主数据名称,保持展示口径与关联一致。
+     */
+    private void applyMajorAssociation(Student student, String collegeNo, String majorNo) {
+        boolean hasCollege = hasText(collegeNo);
+        boolean hasMajor = hasText(majorNo);
+        if (!hasCollege && !hasMajor) {
+            return;
+        }
+        if (hasCollege != hasMajor) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "学院号与专业号须同时提供");
+        }
+        Major major = majorRepository.findByMajorNo(majorNo.trim())
+                .orElseThrow(() -> new BusinessException(ErrorCode.STUDENT_MAJOR_NOT_EXISTS));
+        College college = collegeRepository.findByCollegeNo(collegeNo.trim())
+                .orElseThrow(() -> new BusinessException(ErrorCode.STUDENT_COLLEGE_NOT_EXISTS));
+        if (!major.getCollegeId().equals(college.getId())) {
+            throw new BusinessException(ErrorCode.STUDENT_COLLEGE_MAJOR_MISMATCH);
+        }
+        if (!student.getMajor().equals(major.getName())) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "专业与专业号不一致,应为[" + major.getName() + "]");
+        }
+        student.setCollegeId(college.getId());
+        student.setMajorId(major.getId());
+    }
+
+    /**
+     * 在校(在读/延毕)学生名册查询(B-10 扩展 StudentApi,班级课表与点名册用,角色 C/D):
+     * 班级/专业号/年级三个条件均可选,但至少提供一个,全空抛 9000;专业号不存在抛 2015;按学号升序。
+     */
+    @Transactional(readOnly = true)
+    public List<StudentRosterDto> listStudents(String className, String majorNo, Integer gradeYear) {
+        if (!hasText(className) && !hasText(majorNo) && gradeYear == null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "至少提供一个查询条件(班级/专业号/年级)");
+        }
+        Long majorId = null;
+        if (hasText(majorNo)) {
+            majorId = majorRepository.findByMajorNo(majorNo.trim())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.STUDENT_MAJOR_NOT_EXISTS)).getId();
+        }
+        final Long filterMajorId = majorId;
+        final String filterClassName = hasText(className) ? className.trim() : null;
+        Specification<Student> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(root.get("status").in("在读", "延毕"));
+            if (filterClassName != null) {
+                predicates.add(cb.equal(root.get("className"), filterClassName));
+            }
+            if (filterMajorId != null) {
+                predicates.add(cb.equal(root.get("majorId"), filterMajorId));
+            }
+            if (gradeYear != null) {
+                predicates.add(cb.equal(root.get("gradeYear"), gradeYear));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        return repository.findAll(spec, Sort.by("studentNo")).stream()
+                .map(s -> new StudentRosterDto(String.valueOf(s.getId()), s.getStudentNo(), s.getName(),
+                        s.getClassName(), s.getMajor(), s.getGradeYear()))
+                .toList();
     }
 
     private StudentListDto toListDto(Student student) {

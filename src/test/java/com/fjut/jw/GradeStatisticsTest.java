@@ -50,7 +50,13 @@ class GradeStatisticsTest {
 
     private static final long TEST_ID_BASE = 910000L;
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -103,8 +109,8 @@ class GradeStatisticsTest {
         createAccount("admin_e09", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e09", "Passw0rd");
 
-        teacherId = createTeacher("T2026971", "统计周老师");
-        teacherSession = login("T2026971", "026971");
+        teacherId = createTeacher("T01971", "统计周老师");
+        teacherSession = login("T01971", "T01971");
         courseId1 = createCourse("GS9101", teacherId, "2026-2027-1");
         courseId2 = createCourse("GS9102", teacherId, "2027-2028-1");
 
@@ -187,8 +193,8 @@ class GradeStatisticsTest {
 
     @Test
     void courseStatistics_teacherOwnershipGuard() throws Exception {
-        createTeacher("T2026972", "统计吴老师");
-        MockHttpSession otherTeacher = login("T2026972", "026972");
+        createTeacher("T01972", "统计吴老师");
+        MockHttpSession otherTeacher = login("T01972", "T01972");
 
         mockMvc.perform(get("/api/grades/statistics/course/" + courseId1).session(otherTeacher))
                 .andExpect(status().isForbidden());
@@ -229,8 +235,8 @@ class GradeStatisticsTest {
                 .andExpect(jsonPath("$.data.passRate").value(1.0));
 
         // 其他教师:仅限本人课程(无课程在该班级学期内) → 学生数 0
-        createTeacher("T2026973", "统计郑老师");
-        MockHttpSession otherTeacher = login("T2026973", "026973");
+        createTeacher("T01973", "统计郑老师");
+        MockHttpSession otherTeacher = login("T01973", "T01973");
         mockMvc.perform(get("/api/grades/statistics/class")
                         .param("className", "网工2401")
                         .param("semester", "2026-2027-1")
@@ -295,11 +301,15 @@ class GradeStatisticsTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         teacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

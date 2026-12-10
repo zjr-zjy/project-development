@@ -10,5 +10,8 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
  */
 public interface StudentRepository extends JpaRepository<Student, Long>, JpaSpecificationExecutor<Student> {
 
+    /** 按学号查学生(C-12 学生课表身份映射),不存在返回 empty */
+    java.util.Optional<Student> findByStudentNo(String studentNo);
+
     boolean existsByStudentNo(String studentNo);
 }

@@ -24,4 +24,15 @@ public interface StudentApi {
      * 校验学生记录是否存在,用于账户创建前校验。
      */
     boolean exists(Long studentId);
+
+    /**
+     * 按班级/专业号/年级组合查询在校(在读/延毕)学生集合(B-10 扩展,班级课表与点名册用,角色 C/D)。
+     * 三个条件均为可选,但至少提供一个,全空抛 9000;专业号不存在抛 2015;按学号升序返回。
+     */
+    java.util.List<StudentRosterDto> listStudents(String className, String majorNo, Integer gradeYear);
+
+    /**
+     * 按学号查学生名册条目(C-12 扩展,学生课表身份映射),含主键 id;不存在返回 null,不抛异常。
+     */
+    StudentRosterDto getRosterByStudentNo(String studentNo);
 }

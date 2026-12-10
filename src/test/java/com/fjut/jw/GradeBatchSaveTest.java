@@ -54,7 +54,13 @@ class GradeBatchSaveTest {
     private static final long TEST_ID_BASE = 910000L;
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    @Autowired
+@Autowired
+    private com.fjut.jw.student.CollegeApi collegeApi;
+
+    /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
+    private String csCollegeId;
+
+        @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -103,8 +109,8 @@ class GradeBatchSaveTest {
         createAccount("admin_e04", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e04", "Passw0rd");
 
-        teacherId = createTeacher("T2026931", "成绩王老师");
-        teacherSession = login("T2026931", "026931");
+        teacherId = createTeacher("T01931", "成绩王老师");
+        teacherSession = login("T01931", "T01931");
         courseId = createCourse("GE9001", teacherId);
     }
 
@@ -292,8 +298,8 @@ class GradeBatchSaveTest {
                 .andExpect(jsonPath("$.data.items.length()").value(2));
 
         // 其他教师:名单 403
-        long otherTeacherId = createTeacher("T2026932", "成绩李老师");
-        MockHttpSession otherTeacher = login("T2026932", "026932");
+        long otherTeacherId = createTeacher("T01932", "成绩李老师");
+        MockHttpSession otherTeacher = login("T01932", "T01932");
         mockMvc.perform(get("/api/grades/course/" + courseId).session(otherTeacher))
                 .andExpect(status().isForbidden());
 
@@ -356,11 +362,15 @@ class GradeBatchSaveTest {
 
     private long createTeacher(String teacherNo, String name) throws Exception {
         teacherNos.add(teacherNo);
-        MvcResult result = mockMvc.perform(post("/api/teachers")
+        if (csCollegeId == null) {
+            csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"department\":\"网络工程系\"}")
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
