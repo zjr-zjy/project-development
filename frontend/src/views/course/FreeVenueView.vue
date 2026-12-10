@@ -1,0 +1,226 @@
+<template>
+  <a-card :bordered="false">
+    <a-form layout="inline" class="query-form">
+      <a-form-item label="学期">
+        <a-select
+          v-model:value="form.semester"
+          :options="semesterOptions()"
+          style="width: 150px"
+        />
+      </a-form-item>
+      <a-form-item label="星期">
+        <a-select v-model:value="form.dayOfWeek" :options="dayOptions" style="width: 100px" />
+      </a-form-item>
+      <a-form-item label="节次">
+        <a-select v-model:value="form.sectionStart" :options="sectionOptions" style="width: 92px" />
+        <span class="range-sep">-</span>
+        <a-select v-model:value="form.sectionEnd" :options="sectionOptions" style="width: 92px" />
+      </a-form-item>
+      <a-form-item label="周次">
+        <a-input v-model:value="form.weeks" placeholder="如 1-16 或 3,5,7" style="width: 150px" />
+      </a-form-item>
+      <a-form-item label="校区">
+        <a-select
+          v-model:value="form.campus"
+          :options="campusOptions"
+          placeholder="全部"
+          allow-clear
+          style="width: 100px"
+        />
+      </a-form-item>
+      <a-form-item label="楼栋">
+        <a-select
+          v-model:value="form.buildingCode"
+          :options="buildingOptions"
+          placeholder="全部"
+          allow-clear
+          show-search
+          option-filter-prop="label"
+          style="width: 100px"
+        />
+      </a-form-item>
+      <a-form-item label="类型">
+        <a-select
+          v-model:value="form.venueType"
+          :options="typeOptions"
+          placeholder="全部"
+          allow-clear
+          style="width: 100px"
+        />
+      </a-form-item>
+      <a-form-item label="容量≥">
+        <a-input-number v-model:value="form.minCapacity" :min="1" style="width: 100px" />
+      </a-form-item>
+      <a-form-item>
+        <a-button type="primary" :loading="loading" @click="search">查询空教室</a-button>
+        <a-button style="margin-left: 8px" @click="resetForm">重置</a-button>
+      </a-form-item>
+    </a-form>
+
+    <a-alert
+      class="tip"
+      type="info"
+      show-icon
+      message="查询逻辑:全部可用场地减去该学期该星期该节次且周次相交的已排课占用,与排课校验口径一致(仅返回可用状态场地)。"
+    />
+
+    <a-table
+      row-key="venueId"
+      :columns="columns"
+      :data-source="rows"
+      :loading="loading"
+      :pagination="pagination"
+      :scroll="{ x: 700 }"
+      @change="handleTableChange"
+    >
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'campus'">
+          {{ CAMPUS_LABEL[record.campus] || record.campus }}
+        </template>
+        <template v-else-if="column.key === 'venueType'">
+          <a-tag :color="record.venueType === 'TEACH' ? 'blue' : 'green'">
+            {{ VENUE_TYPE_LABEL[record.venueType] || record.venueType }}
+          </a-tag>
+        </template>
+      </template>
+    </a-table>
+  </a-card>
+</template>
+
+<script setup>
+import { reactive, ref } from 'vue'
+import { availableVenues } from '../../api/schedule'
+import { semesterOptions } from '../../utils/semester'
+
+const CAMPUS_LABEL = { G: '鼓山', B: '旗山北', N: '旗山南' }
+const VENUE_TYPE_LABEL = { TEACH: '教室', LAB: '实验室' }
+const BUILDINGS = [
+  'GJ01', 'GS01', 'BJ01', 'BJ02', 'BJ03', 'BJ04', 'BJ05',
+  'BS01', 'BS02', 'BS03', 'NJ01', 'NJ02', 'NJ03', 'NJ04', 'NS01', 'NS02',
+]
+
+const dayOptions = [
+  { value: 1, label: '周一' },
+  { value: 2, label: '周二' },
+  { value: 3, label: '周三' },
+  { value: 4, label: '周四' },
+  { value: 5, label: '周五' },
+  { value: 6, label: '周六' },
+  { value: 7, label: '周日' },
+]
+const sectionOptions = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `第 ${i + 1} 节` }))
+const campusOptions = Object.entries(CAMPUS_LABEL).map(([value, label]) => ({ value, label }))
+const buildingOptions = BUILDINGS.map((code) => ({ value: code, label: code }))
+const typeOptions = [
+  { value: 'TEACH', label: '教室' },
+  { value: 'LAB', label: '实验室' },
+]
+
+const loading = ref(false)
+const rows = ref([])
+const form = reactive({
+  semester: undefined,
+  dayOfWeek: undefined,
+  sectionStart: undefined,
+  sectionEnd: undefined,
+  weeks: '',
+  campus: undefined,
+  buildingCode: undefined,
+  venueType: undefined,
+  minCapacity: undefined,
+})
+const pagination = reactive({
+  current: 1,
+  pageSize: 10,
+  total: 0,
+  showSizeChanger: true,
+  showTotal: (total) => `共 ${total} 间`,
+})
+
+const columns = [
+  { title: '编号', dataIndex: 'venueId', width: 110 },
+  { title: '名称', dataIndex: 'venueName', width: 150 },
+  { title: '校区', key: 'campus', width: 90 },
+  { title: '楼栋', dataIndex: 'buildingCode', width: 90 },
+  { title: '类型', key: 'venueType', width: 90 },
+  { title: '容量', dataIndex: 'capacity', width: 90 },
+]
+
+const allPages = ref([])
+
+async function search() {
+  if (!form.semester || !form.dayOfWeek || !form.sectionStart || !form.sectionEnd
+    || !form.weeks.trim()) {
+    rows.value = []
+    pagination.total = 0
+    return
+  }
+  if (form.sectionEnd < form.sectionStart) {
+    rows.value = []
+    pagination.total = 0
+    return
+  }
+  loading.value = true
+  try {
+    const params = {
+      semester: form.semester,
+      dayOfWeek: form.dayOfWeek,
+      sectionStart: form.sectionStart,
+      sectionEnd: form.sectionEnd,
+      weeks: form.weeks.trim(),
+    }
+    if (form.campus) params.campus = form.campus
+    if (form.buildingCode) params.buildingCode = form.buildingCode
+    if (form.venueType) params.venueType = form.venueType
+    if (form.minCapacity) params.minCapacity = form.minCapacity
+    const data = await availableVenues(params)
+    allPages.value = data || []
+    pagination.current = 1
+    applyPage()
+  } catch {
+    // 错误提示由 axios 拦截器统一处理(4010 周次非法/4012 学期配置缺失/9000 参数非法)
+  } finally {
+    loading.value = false
+  }
+}
+
+function applyPage() {
+  const start = (pagination.current - 1) * pagination.pageSize
+  rows.value = allPages.value.slice(start, start + pagination.pageSize)
+  pagination.total = allPages.value.length
+}
+
+function resetForm() {
+  form.semester = undefined
+  form.dayOfWeek = undefined
+  form.sectionStart = undefined
+  form.sectionEnd = undefined
+  form.weeks = ''
+  form.campus = undefined
+  form.buildingCode = undefined
+  form.venueType = undefined
+  form.minCapacity = undefined
+  rows.value = []
+  pagination.total = 0
+}
+
+function handleTableChange(page) {
+  pagination.current = page.current
+  pagination.pageSize = page.pageSize
+  applyPage()
+}
+</script>
+
+<style scoped>
+.query-form {
+  row-gap: 8px;
+}
+
+.range-sep {
+  margin: 0 4px;
+}
+
+.tip {
+  margin: 12px 0 16px;
+}
+</style>

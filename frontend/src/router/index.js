@@ -18,8 +18,11 @@ import AdminGradeStatistics from '../views/grade/AdminGradeStatistics.vue'
 import ApplicationCenterView from '../views/application/ApplicationCenterView.vue'
 import AdminReviewView from '../views/application/AdminReviewView.vue'
 import RosterPrintView from '../views/application/RosterPrintView.vue'
-
-import PlaceholderView from '../views/PlaceholderView.vue'
+import VenueAdminView from '../views/admin/VenueAdminView.vue'
+import ScheduleAdminView from '../views/admin/ScheduleAdminView.vue'
+import SemesterConfigView from '../views/admin/SemesterConfigView.vue'
+import TimetableView from '../views/course/TimetableView.vue'
+import FreeVenueView from '../views/course/FreeVenueView.vue'
 
 const routes = [
   {
@@ -83,14 +86,20 @@ const routes = [
       {
         path: 'admin/venues',
         name: 'venue-admin',
-        component: PlaceholderView,
+        component: VenueAdminView,
         meta: { title: '场地管理', roles: ['ADMIN'], owner: 'C' },
       },
       {
         path: 'admin/schedules',
         name: 'schedule-admin',
-        component: PlaceholderView,
+        component: ScheduleAdminView,
         meta: { title: '排课管理', roles: ['ADMIN'], owner: 'C' },
+      },
+      {
+        path: 'admin/semester-configs',
+        name: 'admin-semester-configs',
+        component: SemesterConfigView,
+        meta: { title: '学期配置', roles: ['ADMIN'], owner: 'C' },
       },
       {
         path: 'admin/master-data',
@@ -117,9 +126,15 @@ const routes = [
         meta: { title: '点名册打印', roles: ['TEACHER'], owner: 'D' },
       },
       {
+        path: 'free-venues',
+        name: 'free-venues',
+        component: FreeVenueView,
+        meta: { title: '空教室查询', roles: ['ADMIN', 'TEACHER', 'STUDENT'], owner: 'C' },
+      },
+      {
         path: 'my-timetable',
         name: 'my-timetable',
-        component: PlaceholderView,
+        component: TimetableView,
         meta: { title: '我的课表', roles: ['STUDENT', 'TEACHER'], owner: 'C' },
       },
       {
