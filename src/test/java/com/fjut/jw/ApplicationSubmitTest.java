@@ -38,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ①X/T/Y/C/R/M 各类型成功提交,SQ 申请号按类别码+当日流水生成且跨类型独立;
  * ②X 类面向专业经 MajorApi 校验存在;T 类现课可空=纯停课;
  * ③C 类仅原申请人可撤(booking 引用存在且占用中);
- * ④必填缺失 7002、非法类型 7001、管理员与学生发起 7004 且不落库。
+ * ④必填缺失 7002、非法类型 7001、越权发起 7004 且不落库
+ *   (2026-12-12 拍板扩展:教师全部六类,学生仅 Y/C/M 三类,管理员无申请)。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -49,6 +50,9 @@ class ApplicationSubmitTest {
     /** 测试教师工号(99D 段隔离),也是 application.applicant_id */
     private static final String TEACHER_NO = "99D01001";
     private static final String OTHER_TEACHER_NO = "99D09999";
+    /** 测试学生主键(99D 段隔离),学生提交申请时 applicant_id 取其学号 */
+    private static final Long STUDENT_ID = 999999L;
+    private static final String STUDENT_NO = "99D2025001";
 
     @Autowired
     private MockMvc mockMvc;
@@ -102,7 +106,13 @@ class ApplicationSubmitTest {
 
         createAccount("teacher_d10", Role.TEACHER, teacherId);
         createAccount("admin_d10", Role.ADMIN, null);
-        createAccount("student_d10", Role.STUDENT, 999999L);
+        createAccount("student_d10", Role.STUDENT, STUDENT_ID);
+        jdbcTemplate.update("DELETE FROM student WHERE id = ?", STUDENT_ID);
+        jdbcTemplate.update(
+                "INSERT INTO student (id, student_no, name, gender, class_name, major, grade_year, status, enroll_date)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                STUDENT_ID, STUDENT_NO, "D10学生", "男", "计算机2401", "计算机科学与技术",
+                2025, "在读", LocalDate.of(2025, 9, 1));
         teacherSession = login("teacher_d10");
         adminSession = login("admin_d10");
         studentSession = login("student_d10");
@@ -114,6 +124,7 @@ class ApplicationSubmitTest {
         attachmentRepository.deleteAll();
         venueBookingRepository.deleteAll();
         jdbcTemplate.update("DELETE FROM teacher WHERE teacher_no IN (?, ?)", TEACHER_NO, OTHER_TEACHER_NO);
+        jdbcTemplate.update("DELETE FROM student WHERE id = ?", STUDENT_ID);
         accountRepository.findByUsername("teacher_d10").ifPresent(accountRepository::delete);
         accountRepository.findByUsername("admin_d10").ifPresent(accountRepository::delete);
         accountRepository.findByUsername("student_d10").ifPresent(accountRepository::delete);
@@ -249,11 +260,35 @@ class ApplicationSubmitTest {
     }
 
     @Test
-    void studentSubmitDeniedWith7004() throws Exception {
+    void studentSubmitPermissions() throws Exception {
+        // 2026-12-12 拍板扩展:学生可发起 Y/C/M(M 仅联系方式字段)
+        submit(studentSession, "Y", "{\"venueId\":\"GJ010101\",\"bookDate\":\"2099-01-05\","
+                + "\"startPeriod\":1,\"endPeriod\":2,\"reason\":\"社团活动借用\"}")
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.appId", startsWith("SQY")));
         submit(studentSession, "M", "{\"fields\":[{\"field\":\"phone\",\"newValue\":\"13900000000\"}],"
-                + "\"reason\":\"学生申请\"}")
+                + "\"reason\":\"学生联系方式变更\"}")
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.appId", startsWith("SQM")));
+        // 学生发起 X/T/R 仍 7004
+        submit(studentSession, "X", "{\"courseName\":\"越权课程\",\"natureCode\":\"必修\",\"hours\":16,"
+                + "\"credits\":1,\"capacity\":30,\"majors\":[\"0101\"],\"semester\":\"2026-1\"}")
                 .andExpect(jsonPath("$.code").value(7004));
-        assertThat(applicationRepository.count()).isZero();
+        submit(studentSession, "T", "{\"teachingClassId\":990001,\"original\":{\"scheduleId\":1,"
+                + "\"weekday\":1,\"startPeriod\":1},\"reason\":\"学生越权调课\"}")
+                .andExpect(jsonPath("$.code").value(7004));
+        submit(studentSession, "R", "{\"teachingClassId\":990001,\"reason\":\"学生越权成绩返回\"}")
+                .andExpect(jsonPath("$.code").value(7004));
+        // 学生 M 越白名单字段(职称) 7002
+        submit(studentSession, "M", "{\"fields\":[{\"field\":\"title\",\"newValue\":\"讲师\"}],"
+                + "\"reason\":\"学生越权字段\"}")
+                .andExpect(jsonPath("$.code").value(7002));
+        // 教师 M 黑名单字段(姓名) 7002:白名单仅 phone/email/title/qualification
+        submit(teacherSession, "M", "{\"fields\":[{\"field\":\"name\",\"newValue\":\"越权改名\"}],"
+                + "\"reason\":\"申请改姓名应被拒\"}")
+                .andExpect(jsonPath("$.code").value(7002));
+        // 落库核验:仅 2 条(学生 Y/M)
+        assertThat(applicationRepository.count()).isEqualTo(2);
     }
 
     private org.springframework.test.web.servlet.ResultActions submit(MockHttpSession session, String type,

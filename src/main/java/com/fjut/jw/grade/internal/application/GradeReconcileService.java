@@ -25,9 +25,9 @@ import java.util.stream.Collectors;
  *     为不阻断主上下文启动与他人测试,本类以 ObjectProvider 延迟解析该依赖:
  *     bean 缺失时调用 reconcile 抛出明确异常,D-05 交付后无需改动本类;
  * (2) 任务书设想的无参 reconcile() 需要全量有效选课的枚举来源,而 CourseApi/EnrollmentApi
- *     冻结契约均无全量枚举方法(listOpenCourses 仅覆盖"开放选课"状态课程);本版本提供
- *     reconcile(courseId) 按课程对账,无参版本待与角色 D 协商契约补充(如 EnrollmentApi
- *     增加向后兼容的 listActiveEnrollments())或部署阶段按学期课程清单逐课程调度,不由 E 单方决定;
+ *     冻结契约均无全量枚举方法(listOpenCourses 仅覆盖"开放选课"状态课程);2026-12-12
+ *     管理员拍板:不扩展跨模块契约,无参版本不实现——全量对账由部署阶段按学期课程清单
+ *     逐课程调度 reconcile(courseId) 完成;
  * (3) 对账只补建,不修改任何已存在成绩(含已录入/缺考/缓考)。
  */
 @Component

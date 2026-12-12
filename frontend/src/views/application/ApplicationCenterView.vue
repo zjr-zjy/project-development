@@ -99,7 +99,7 @@
               </a-form-item>
               <a-form-item label="变更后取值" required><a-input v-model:value="m.newValue" /></a-form-item>
               <a-form-item label="理由" required><a-textarea v-model:value="m.reason" :rows="2" /></a-form-item>
-              <a-alert type="info" show-icon message="仅联系方式/职称/任教资格可经申请变更;如需附证明材料,提交后可在【我的申请】中上传附件(pdf/jpg/png/docx,≤10MB)。" />
+              <a-alert type="info" show-icon :message="profileFieldHint" />
             </template>
 
             <a-button type="primary" :loading="submitting" @click="onSubmit">提交申请</a-button>
@@ -193,22 +193,41 @@ import {
   listAttachments,
   attachmentDownloadUrl,
 } from '../../api/application'
+import { useUserStore } from '../../stores/user'
 
-const typeOptions = [
-  { value: 'X', label: '新开课申请' },
-  { value: 'T', label: '调停课申请' },
-  { value: 'Y', label: '场地预约' },
-  { value: 'C', label: '场地撤销' },
-  { value: 'R', label: '成绩提交返回' },
-  { value: 'M', label: '个人信息修改' },
-]
+const userStore = useUserStore()
+// 2026-12-12 管理员拍板:学生可发起 Y 场地预约/C 场地撤销/M 个人信息修改(仅联系方式),教师全部六类
+const isStudent = computed(() => userStore.user?.role === 'STUDENT')
+
+const typeOptions = computed(() => isStudent.value
+  ? [
+      { value: 'Y', label: '场地预约' },
+      { value: 'C', label: '场地撤销' },
+      { value: 'M', label: '个人信息修改' },
+    ]
+  : [
+      { value: 'X', label: '新开课申请' },
+      { value: 'T', label: '调停课申请' },
+      { value: 'Y', label: '场地预约' },
+      { value: 'C', label: '场地撤销' },
+      { value: 'R', label: '成绩提交返回' },
+      { value: 'M', label: '个人信息修改' },
+    ])
 const natureOptions = ['必修', '限选', '任选', '实验', '公共基础'].map((v) => ({ value: v, label: v }))
-const profileFieldOptions = [
-  { value: 'phone', label: '联系电话' },
-  { value: 'email', label: '电子邮箱' },
-  { value: 'title', label: '职称' },
-  { value: 'qualification', label: '任教资格' },
-]
+const profileFieldOptions = computed(() => isStudent.value
+  ? [
+      { value: 'phone', label: '联系电话' },
+      { value: 'email', label: '电子邮箱' },
+    ]
+  : [
+      { value: 'phone', label: '联系电话' },
+      { value: 'email', label: '电子邮箱' },
+      { value: 'title', label: '职称' },
+      { value: 'qualification', label: '任教资格' },
+    ])
+const profileFieldHint = computed(() => isStudent.value
+  ? '学生仅联系方式(联系电话/电子邮箱)可经申请变更;如需附证明材料,提交后可在【我的申请】中上传附件(pdf/jpg/png/docx,≤10MB)。'
+  : '仅联系方式/职称/任教资格可经申请变更;如需附证明材料,提交后可在【我的申请】中上传附件(pdf/jpg/png/docx,≤10MB)。')
 const TYPE_LABELS = { X: '新开课', T: '调停课', Y: '场地预约', C: '场地撤销', R: '成绩返回', M: '信息修改' }
 const STATUS_LABELS = { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回', WITHDRAWN: '已撤回' }
 const STATUS_COLORS = { PENDING: 'orange', APPROVED: 'green', REJECTED: 'red', WITHDRAWN: 'default' }

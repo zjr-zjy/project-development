@@ -44,6 +44,10 @@ public class AuditLog {
     @Column(name = "operated_at", nullable = false, insertable = false, updatable = false)
     private LocalDateTime operatedAt;
 
+    public Long getId() {
+        return id;
+    }
+
     public Long getOperatorId() {
         return operatorId;
     }

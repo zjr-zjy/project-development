@@ -14,6 +14,9 @@ import com.fjut.jw.shared.ports.SchedulePort;
 import com.fjut.jw.shared.ports.ScheduleSlotDto;
 import com.fjut.jw.student.MajorApi;
 import com.fjut.jw.student.MajorDto;
+import com.fjut.jw.student.StudentApi;
+import com.fjut.jw.student.StudentProfilePort;
+import com.fjut.jw.student.StudentRosterDto;
 import com.fjut.jw.teacher.ProfilePort;
 import com.fjut.jw.teacher.TeacherApi;
 import com.fjut.jw.teacher.TeacherOptionDto;
@@ -38,7 +41,9 @@ public class ApplicationSideEffects {
     private final SchedulePort schedulePort;
     private final GradePort gradePort;
     private final ProfilePort profilePort;
+    private final StudentProfilePort studentProfilePort;
     private final TeacherApi teacherApi;
+    private final StudentApi studentApi;
     private final MajorApi majorApi;
     private final VenueBookingRepository venueBookingRepository;
     private final ObjectMapper objectMapper;
@@ -47,7 +52,9 @@ public class ApplicationSideEffects {
                                   SchedulePort schedulePort,
                                   GradePort gradePort,
                                   ProfilePort profilePort,
+                                  StudentProfilePort studentProfilePort,
                                   TeacherApi teacherApi,
+                                  StudentApi studentApi,
                                   MajorApi majorApi,
                                   VenueBookingRepository venueBookingRepository,
                                   ObjectMapper objectMapper) {
@@ -55,7 +62,9 @@ public class ApplicationSideEffects {
         this.schedulePort = schedulePort;
         this.gradePort = gradePort;
         this.profilePort = profilePort;
+        this.studentProfilePort = studentProfilePort;
         this.teacherApi = teacherApi;
+        this.studentApi = studentApi;
         this.majorApi = majorApi;
         this.venueBookingRepository = venueBookingRepository;
         this.objectMapper = objectMapper;
@@ -155,15 +164,27 @@ public class ApplicationSideEffects {
         venueBookingRepository.save(booking);
     }
 
-    /** M:申请人教师主键解析后按白名单更新档案 */
+    /** M:教师按工号、学生(2026-12-12 拍板扩展,Y/C/M 放开)按学号解析主键后按白名单更新档案 */
     private void updateProfile(JsonNode payload, String applicantNo) {
-        TeacherOptionDto teacher = requireTeacher(applicantNo);
         java.util.List<ProfilePort.ProfileFieldChange> changes = new java.util.ArrayList<>();
         for (JsonNode item : payload.path("fields")) {
             changes.add(new ProfilePort.ProfileFieldChange(
                     item.path("field").asText(), item.path("newValue").asText()));
         }
-        profilePort.updateProfile(teacher.id(), changes);
+        if (applicantNo.matches("T\\d{5}")) {
+            TeacherOptionDto teacher = requireTeacher(applicantNo);
+            profilePort.updateProfile(teacher.id(), changes);
+            return;
+        }
+        StudentRosterDto student = studentApi.getRosterByStudentNo(applicantNo);
+        if (student == null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "申请学生不存在或已停用: " + applicantNo);
+        }
+        studentProfilePort.updateProfile(Long.valueOf(student.id()),
+                changes.stream()
+                        .map(c -> new StudentProfilePort.StudentFieldChange(c.field(), c.newValue()))
+                        .toList());
     }
 
     private MajorDto requireMajor(String majorNo) {

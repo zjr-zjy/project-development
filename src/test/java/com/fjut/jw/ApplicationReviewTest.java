@@ -58,6 +58,9 @@ class ApplicationReviewTest {
     private static final String SEMESTER_D = "2098-2097-9";
     private static final long TEST_ID_BASE = 931000L;
     private static final String TEACHER_NO = "T01191";
+    /** 测试学生(2026-12-12 拍板扩展:学生 Y/C/M 申请链路) */
+    private static final long STUDENT_ID = 931998L;
+    private static final String STUDENT_NO = "99D2025003";
 
     @Autowired
     private MockMvc mockMvc;
@@ -106,6 +109,7 @@ class ApplicationReviewTest {
 
     private MockHttpSession adminSession;
     private MockHttpSession teacherSession;
+    private MockHttpSession studentSession;
     private String csCollegeId;
     private long teacherId;
 
@@ -140,6 +144,20 @@ class ApplicationReviewTest {
 
         createAccount("admin_d11", Role.ADMIN);
         adminSession = login("admin_d11", "Passw0rd");
+
+        // 学生账户与学籍(2026-12-12 拍板扩展:学生可发起 Y/C/M)
+        jdbcTemplate.update("DELETE FROM student WHERE id = ?", STUDENT_ID);
+        jdbcTemplate.update(
+                "INSERT INTO student (id, student_no, name, gender, class_name, major, grade_year, status, enroll_date)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                STUDENT_ID, STUDENT_NO, "D11学生", "男", "计算机2401", "计算机科学与技术",
+                2025, "在读", LocalDate.of(2025, 9, 1));
+        jdbcTemplate.update("DELETE FROM user_account WHERE username = 'student_d11'");
+        jdbcTemplate.update(
+                "INSERT INTO user_account (username, password_hash, role, ref_id, status)"
+                        + " VALUES (?, ?, 'STUDENT', ?, 1)",
+                "student_d11", passwordEncoder.encode("Passw0rd"), STUDENT_ID);
+        studentSession = login("student_d11", "Passw0rd");
 
         // 节次配置(默认 10 节,管理员端点)
         mockMvc.perform(post("/api/semester-configs")
@@ -187,6 +205,8 @@ class ApplicationReviewTest {
         usernames.forEach(username ->
                 accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
         accountRepository.findByUsername("admin_d11").ifPresent(accountRepository::delete);
+        accountRepository.findByUsername("student_d11").ifPresent(accountRepository::delete);
+        jdbcTemplate.update("DELETE FROM student WHERE id = ?", STUDENT_ID);
     }
 
     @Test
@@ -359,18 +379,50 @@ class ApplicationReviewTest {
     }
 
     @Test
-    void profileBlacklistedFieldFailsWith7005AndRollsBack() throws Exception {
-        String appId = submitAndExtract("M", "{\"fields\":[{\"field\":\"name\",\"newValue\":\"越权改名\"}],"
-                + "\"reason\":\"申请改姓名应被拒\"}");
+    void approveStudentProfileUpdateChangesPhone() throws Exception {
+        // 2026-12-12 拍板扩展:学生 M 类(联系方式)提交→审核通过→StudentProfilePort 更新学生档案
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("type", "M");
+        body.set("payload", objectMapper.readTree(
+                "{\"fields\":[{\"field\":\"phone\",\"newValue\":\"13711112222\"}],\"reason\":\"学生联系方式变更\"}"));
+        MvcResult created = mockMvc.perform(post("/api/applications")
+                        .session(studentSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body))
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        String appId = objectMapper.readTree(created.getResponse().getContentAsString())
+                .path("data").path("appId").asText();
+
+        mockMvc.perform(review(appId, "{\"action\":\"APPROVE\"}"))
+                .andExpect(jsonPath("$.code").value(0));
+
+        String phone = jdbcTemplate.queryForObject(
+                "SELECT phone FROM student WHERE id = ?", String.class, STUDENT_ID);
+        assertThat(phone).isEqualTo("13711112222");
+        // 申请落库申请人应为学号
+        assertThat(applicationRepository.findById(appId).orElseThrow().getApplicantId())
+                .isEqualTo(STUDENT_NO);
+    }
+
+    @Test
+    void profileOversizedFieldFailsWith7005AndRollsBack() throws Exception {
+        // 提交层只校验字段白名单(name 等黑名单字段已由提交层 7002 拦截,见 ApplicationSubmitTest);
+        // 白名单字段超列宽在审核副作用阶段 7005 回滚(ProfilePortImpl 列宽终检)
+        String oversized = "超".repeat(51);
+        String appId = submitAndExtract("M", "{\"fields\":[{\"field\":\"title\",\"newValue\":\"" + oversized + "\"}],"
+                + "\"reason\":\"职称超长应被拒\"}");
 
         mockMvc.perform(review(appId, "{\"action\":\"APPROVE\"}"))
                 .andExpect(jsonPath("$.code").value(7005));
 
-        // 回滚:申请保持待审核,黑名单字段未生效
+        // 回滚:申请保持待审核,超长字段未生效
         assertThat(applicationRepository.findById(appId).orElseThrow().getStatus()).isEqualTo("PENDING");
-        String name = jdbcTemplate.queryForObject(
-                "SELECT name FROM teacher WHERE id = ?", String.class, teacherId);
-        assertThat(name).isEqualTo("D11申请教师");
+        String title = jdbcTemplate.queryForObject(
+                "SELECT title FROM teacher WHERE id = ?", String.class, teacherId);
+        assertThat(title).isNotEqualTo(oversized);
     }
 
     @Test

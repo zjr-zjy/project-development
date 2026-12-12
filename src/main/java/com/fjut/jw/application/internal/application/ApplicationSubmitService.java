@@ -12,6 +12,7 @@ import com.fjut.jw.shared.security.CurrentUserDto;
 import com.fjut.jw.shared.security.CurrentUserService;
 import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.student.MajorApi;
+import com.fjut.jw.student.StudentApi;
 import com.fjut.jw.teacher.TeacherApi;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,6 +39,7 @@ public class ApplicationSubmitService {
 
     private final CurrentUserService currentUserService;
     private final TeacherApi teacherApi;
+    private final StudentApi studentApi;
     private final MajorApi majorApi;
     private final ApplicationIdGenerator idGenerator;
     private final VenueBookingRepository venueBookingRepository;
@@ -46,6 +48,7 @@ public class ApplicationSubmitService {
 
     public ApplicationSubmitService(CurrentUserService currentUserService,
                                     TeacherApi teacherApi,
+                                    StudentApi studentApi,
                                     MajorApi majorApi,
                                     ApplicationIdGenerator idGenerator,
                                     VenueBookingRepository venueBookingRepository,
@@ -53,6 +56,7 @@ public class ApplicationSubmitService {
                                     JdbcTemplate jdbcTemplate) {
         this.currentUserService = currentUserService;
         this.teacherApi = teacherApi;
+        this.studentApi = studentApi;
         this.majorApi = majorApi;
         this.idGenerator = idGenerator;
         this.venueBookingRepository = venueBookingRepository;
@@ -62,24 +66,35 @@ public class ApplicationSubmitService {
 
     /**
      * 提交申请:type 为 1 位类别码,payload 为对应类型的结构化 JSON。
-     * 写入采用 JdbcTemplate 原生 INSERT(String 主键实体 save() 对新号也会 persist,
-     * 但原生 INSERT 让主键冲突在同事务内语句级回滚,捕获后重试不影响事务)。
+     * 申请角色校验(2026-12-12 管理员拍板扩展):教师可发起全部六类,学生仅可发起
+     * Y 场地预约/C 场地撤销/M 个人信息修改(联系方式字段)三类,管理员无申请——
+     * 越权发起统一 7004(接口层不拦角色,由本服务校验角色保证可达);
+     * 类型按 1 位类别码解析,非字典值 7001;payload 为各类型结构化 JSON,按类别 schema 校验,
+     * 必填字段缺失或格式非法统一 7002;X 类面向专业经 MajorApi 校验存在;
+     * C 类引用的占用账本必须存在、占用中且为本人 Y 类申请所产生(仅原申请人可撤)。
+     * 教学班存在性、场地冲突终检等留审核阶段(D-11 SchedulePort/CoursePort 校验),提交只做 schema 校验。
+     * 写入采用 JdbcTemplate 原生 INSERT(主键冲突在同事务内语句级回滚,捕获后重试不影响事务);
+     * 申请号由 ApplicationIdGenerator 生成,并发同流水主键冲突时重取流水重试(最多 3 次)。
      */
     @Transactional
     public ApplicationSubmittedDto submit(String typeCode, JsonNode payload) {
         CurrentUserDto user = currentUserService.currentUser();
-        if (user.role() != Role.TEACHER) {
-            throw new BusinessException(ErrorCode.APPLICATION_APPLICANT_DENIED);
-        }
         ApplicationType type = ApplicationType.fromCode(typeCode);
         if (type == null) {
             throw new BusinessException(ErrorCode.APPLICATION_TYPE_INVALID);
         }
+        // 申请角色校验(2026-12-12 管理员拍板):教师全部六类,学生仅 Y/C/M,管理员无申请,越权 7004
+        if (user.role() == Role.ADMIN
+                || (user.role() == Role.STUDENT && !STUDENT_ALLOWED.contains(type))) {
+            throw new BusinessException(ErrorCode.APPLICATION_APPLICANT_DENIED);
+        }
         if (payload == null || payload.isNull() || payload.isMissingNode() || !payload.isObject()) {
             throw new BusinessException(ErrorCode.APPLICATION_CONTENT_MISSING, "申请内容 payload 缺失");
         }
-        String applicantNo = teacherApi.getBasic(user.refId()).teacherNo();
-        validatePayload(type, payload, applicantNo);
+        String applicantNo = user.role() == Role.TEACHER
+                ? teacherApi.getBasic(user.refId()).teacherNo()
+                : studentApi.getBasic(user.refId()).studentNo();
+        validatePayload(type, payload, applicantNo, user.role());
 
         DuplicateKeyException lastConflict = null;
         for (int attempt = 0; attempt < ID_CONFLICT_RETRIES; attempt++) {
@@ -98,15 +113,20 @@ public class ApplicationSubmitService {
                 "申请号生成连续冲突,请重试(" + lastConflict.getMessage() + ")");
     }
 
+    /** 学生可发起的申请类型(2026-12-12 管理员拍板):Y 场地预约/C 场地撤销/M 个人信息修改 */
+    private static final java.util.Set<ApplicationType> STUDENT_ALLOWED =
+            java.util.Set.of(ApplicationType.VENUE_BOOKING, ApplicationType.VENUE_CANCEL,
+                    ApplicationType.PROFILE_UPDATE);
+
     /** 按类别分发 schema 校验 */
-    private void validatePayload(ApplicationType type, JsonNode payload, String applicantNo) {
+    private void validatePayload(ApplicationType type, JsonNode payload, String applicantNo, Role role) {
         switch (type) {
             case NEW_COURSE -> validateNewCourse(payload);
             case RESCHEDULE -> validateReschedule(payload);
             case VENUE_BOOKING -> validateVenueBooking(payload);
             case VENUE_CANCEL -> validateVenueCancel(payload, applicantNo);
             case GRADE_RETURN -> validateGradeReturn(payload);
-            case PROFILE_UPDATE -> validateProfileUpdate(payload);
+            case PROFILE_UPDATE -> validateProfileUpdate(payload, role);
         }
     }
 
@@ -217,18 +237,26 @@ public class ApplicationSubmitService {
 
     /**
      * M 个人信息修改:字段变更数组(每项 field+newValue)+理由;
-     * 允许变更的字段白名单由审核副作用 ProfilePort 落地时界定(D-11),提交只校验结构。
+     * 字段白名单按角色限定(2026-12-12 管理员拍板):学生仅联系方式(phone/email),
+     * 教师为联系方式/职称/任教资格(与审核副作用 ProfilePort/StudentProfilePort 落地白名单一致);
+     * 提交越白名单 7002,审核副作用还有列宽终检。
      */
-    private void validateProfileUpdate(JsonNode payload) {
+    private void validateProfileUpdate(JsonNode payload, Role role) {
         JsonNode fields = payload.get("fields");
         if (fields == null || !fields.isArray() || fields.isEmpty()) {
             throw missing("fields");
         }
+        java.util.Set<String> allowed = role == Role.STUDENT
+                ? java.util.Set.of("phone", "email")
+                : java.util.Set.of("phone", "email", "title", "qualification");
         for (JsonNode item : fields) {
             if (!item.isObject()) {
                 throw missing("fields");
             }
-            requireText(item, "field");
+            String field = requireText(item, "field");
+            if (!allowed.contains(field)) {
+                throw missing("fields");
+            }
             JsonNode newValue = item.get("newValue");
             if (newValue == null || newValue.isNull()
                     || (newValue.isTextual() && newValue.asText().isBlank())) {

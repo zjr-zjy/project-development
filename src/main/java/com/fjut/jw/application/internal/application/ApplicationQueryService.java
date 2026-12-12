@@ -7,6 +7,7 @@ import com.fjut.jw.shared.common.PageResult;
 import com.fjut.jw.shared.security.CurrentUserDto;
 import com.fjut.jw.shared.security.CurrentUserService;
 import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.student.StudentApi;
 import com.fjut.jw.teacher.TeacherApi;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,9 +17,9 @@ import java.util.function.Predicate;
 
 /**
  * 申请查询服务(D-13):申请中心与审核台的数据源。
- * my:仅申请人本人("我的申请",经工号归属过滤);all:仅管理员全量(审核台);
- * 其他角色访问 my 403,非管理员访问 all 403;筛选(状态/类型)在内存分页前过滤,
- * 分页口径与一期一致(page 从 1 开始,size 上限 100)。
+ * my:教师/学生查本人("我的申请",按工号/学号归属过滤,2026-12-12 拍板扩展学生入口);
+ * all:仅管理员全量(审核台);管理员访问 my 1005,非管理员访问 all 1005;
+ * 筛选(状态/类型)在内存分页前过滤,分页口径与一期一致(page 从 1 开始,size 上限 100)。
  */
 @Service
 public class ApplicationQueryService {
@@ -26,24 +27,36 @@ public class ApplicationQueryService {
     private final ApplicationRepository applicationRepository;
     private final CurrentUserService currentUserService;
     private final TeacherApi teacherApi;
+    private final StudentApi studentApi;
 
     public ApplicationQueryService(ApplicationRepository applicationRepository,
                                    CurrentUserService currentUserService,
-                                   TeacherApi teacherApi) {
+                                   TeacherApi teacherApi,
+                                   StudentApi studentApi) {
         this.applicationRepository = applicationRepository;
         this.currentUserService = currentUserService;
         this.teacherApi = teacherApi;
+        this.studentApi = studentApi;
     }
 
     /**
-     * 我的申请:当前教师本人提交的申请,按创建时间倒序;状态/类型可选筛选。
+     * 我的申请:当前教师/学生本人提交的申请(2026-12-12 拍板扩展:学生可发起 Y/C/M),
+     * 按创建时间倒序;状态/类型可选筛选;管理员无申请入口(1005)。
      */
     @Transactional(readOnly = true)
     public PageResult<ApplicationListItemDto> myApplications(String status, String type, int page, int size) {
-        CurrentUserDto user = currentUserService.requireRole(Role.TEACHER);
-        String teacherNo = teacherApi.getBasic(user.refId()).teacherNo();
+        CurrentUserDto user = currentUserService.currentUser();
+        String myNo;
+        if (user.role() == Role.TEACHER) {
+            myNo = teacherApi.getBasic(user.refId()).teacherNo();
+        } else if (user.role() == Role.STUDENT) {
+            myNo = studentApi.getBasic(user.refId()).studentNo();
+        } else {
+            currentUserService.requireRole(Role.TEACHER); // 管理员访问 my 统一 1005
+            return null;
+        }
         List<Application> mine = applicationRepository.findAll().stream()
-                .filter(app -> app.getApplicantId().equals(teacherNo))
+                .filter(app -> app.getApplicantId().equals(myNo))
                 .toList();
         return pageOf(mine, status, type, page, size);
     }

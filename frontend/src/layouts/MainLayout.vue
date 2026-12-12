@@ -22,6 +22,7 @@ const MENU_MAP = {
   'master-data': { path: '/admin/master-data', label: '主数据' },
   'application-center': { path: '/applications', label: '申请中心' },
   'admin-application-review': { path: '/admin/application-review', label: '申请审核' },
+  'admin-audit-logs': { path: '/admin/audit-logs', label: '审计日志' },
   'my-timetable': { path: '/my-timetable', label: '我的课表' },
   'profile': { path: '/profile', label: '个人档案' },
   'my-courses': { path: '/my-courses', label: '我的课程' },

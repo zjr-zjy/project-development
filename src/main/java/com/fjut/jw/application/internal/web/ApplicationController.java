@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 申请提交与审核接口(FR-APP,角色 D,D-10/D-11)。
  * POST /api/applications 提交:URL 层 authenticated 兜底不拦角色,
- * 管理员/学生发起不被拦截,由业务层统一返回 7004——这是 7004 可达性的前提。
+ * 越权发起(管理员,学生发起 X/T/R)不被 URL 层拦截,由业务层统一返回 7004——这是 7004 可达性的前提。
  * POST /api/applications/{appId}/review 审核:URL 层已限 ADMIN(SecurityConfig),
  * 业务层 requireRole(ADMIN) 双重校验;通过后副作用同事务立即执行。
  */

@@ -123,10 +123,12 @@ class RoleAccessMatrixTest {
         mockMvc.perform(get("/api/auth/me").session(login("stu_a05_2")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("STUDENT"))
-                .andExpect(jsonPath("$.data.menus.length()").value(3))
+                // 2026-12-12 拍板扩展:学生菜单新增申请中心(Y/C/M)
+                .andExpect(jsonPath("$.data.menus.length()").value(4))
                 .andExpect(jsonPath("$.data.menus[0]").value("my-courses"))
                 .andExpect(jsonPath("$.data.menus[1]").value("my-grades"))
-                .andExpect(jsonPath("$.data.menus[2]").value("my-timetable"));
+                .andExpect(jsonPath("$.data.menus[2]").value("my-timetable"))
+                .andExpect(jsonPath("$.data.menus[3]").value("application-center"));
 
         mockMvc.perform(get("/api/auth/me").session(login("tea_a05_2")))
                 .andExpect(status().isOk())
@@ -140,14 +142,15 @@ class RoleAccessMatrixTest {
         mockMvc.perform(get("/api/auth/me").session(login("adm_a05_2")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("ADMIN"))
-                .andExpect(jsonPath("$.data.menus.length()").value(11))
+                .andExpect(jsonPath("$.data.menus.length()").value(12))
                 .andExpect(jsonPath("$.data.menus[0]").value("admin-users"))
                 .andExpect(jsonPath("$.data.menus[5]").value("admin-grades"))
                 .andExpect(jsonPath("$.data.menus[6]").value("admin-grade-statistics"))
                 .andExpect(jsonPath("$.data.menus[7]").value("venue-admin"))
                 .andExpect(jsonPath("$.data.menus[8]").value("schedule-admin"))
                 .andExpect(jsonPath("$.data.menus[9]").value("admin-application-review"))
-                .andExpect(jsonPath("$.data.menus[10]").value("master-data"));
+                .andExpect(jsonPath("$.data.menus[10]").value("master-data"))
+                .andExpect(jsonPath("$.data.menus[11]").value("admin-audit-logs"));
     }
 
     @Test
@@ -194,7 +197,8 @@ class RoleAccessMatrixTest {
         createAccount("stu_a14_1", Role.STUDENT);
         createAccount("adm_a14_1", Role.ADMIN);
         // 提交申请对登录角色全部放行(URL 层不拦);D-10 交付后业务层校验:
-        // 教师(角色通过,但 type=Z 非法)-> 7001;管理员/学生 -> 7004(申请人仅教师)
+        // 教师(角色通过,但 type=Z 非法)-> 7001;学生发起 X -> 7004;管理员 -> 7004
+        // (2026-12-12 拍板扩展:教师全部六类,学生仅 Y/C/M,管理员无申请)
         for (String username : List.of("tea_a14_1", "stu_a14_1", "adm_a14_1")) {
             mockMvc.perform(post("/api/applications")
                             .session(login(username))

@@ -23,6 +23,7 @@ import ScheduleAdminView from '../views/admin/ScheduleAdminView.vue'
 import SemesterConfigView from '../views/admin/SemesterConfigView.vue'
 import TimetableView from '../views/course/TimetableView.vue'
 import FreeVenueView from '../views/course/FreeVenueView.vue'
+import AdminAuditLogView from '../views/admin/AdminAuditLogView.vue'
 
 const routes = [
   {
@@ -111,13 +112,19 @@ const routes = [
         path: 'applications',
         name: 'application-center',
         component: ApplicationCenterView,
-        meta: { title: '申请中心', roles: ['TEACHER'], owner: 'D' },
+        meta: { title: '申请中心', roles: ['TEACHER', 'STUDENT'], owner: 'D' },
       },
       {
         path: 'admin/application-review',
         name: 'admin-application-review',
         component: AdminReviewView,
         meta: { title: '申请审核', roles: ['ADMIN'], owner: 'D' },
+      },
+      {
+        path: 'admin/audit-logs',
+        name: 'admin-audit-logs',
+        component: AdminAuditLogView,
+        meta: { title: '审计日志', roles: ['ADMIN'] },
       },
       {
         path: 'teaching/roster/:courseId',

@@ -90,6 +90,10 @@ class ApplicationQueryTest {
 
         createAccount("admin_d13", Role.ADMIN, null);
         createAccount("student_d13", Role.STUDENT, 999998L);
+        jdbcTemplate.update(
+                "INSERT INTO student (id, student_no, name, gender, class_name, major, grade_year, status, enroll_date)"
+                        + " VALUES (999998, '99D2025002', 'D13学生', '男', '计算机2401', '计算机科学与技术',"
+                        + " 2025, '在读', '2025-09-01')");
         adminSession = login("admin_d13", "Passw0rd");
         studentSession = login("student_d13", "Passw0rd");
 
@@ -103,6 +107,7 @@ class ApplicationQueryTest {
         attachmentRepository.deleteAll();
         venueBookingRepository.deleteAll();
         cleanupTeachers();
+        jdbcTemplate.update("DELETE FROM student WHERE id = 999998");
         usernames.forEach(username ->
                 accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
     }
@@ -163,10 +168,12 @@ class ApplicationQueryTest {
     }
 
     @Test
-    void myRequiresTeacherAndAllRequiresAdmin() throws Exception {
-        // 学生访问 my:403
+    void myAllowsTeacherAndStudent_adminDenied() throws Exception {
+        // 2026-12-12 拍板扩展:学生可查本人申请(Y/C/M),my 对学生开放 200
         mockMvc.perform(get("/api/applications/my").session(studentSession))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.total").value(0));
         // 管理员无本人申请概念:403
         mockMvc.perform(get("/api/applications/my").session(adminSession))
                 .andExpect(status().isForbidden());
