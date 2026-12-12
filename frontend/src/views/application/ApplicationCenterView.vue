@@ -202,6 +202,7 @@ import {
   attachmentDownloadUrl,
 } from '../../api/application'
 import { useUserStore } from '../../stores/user'
+import { translatePayload } from '../../utils/applicationPayload'
 
 const userStore = useUserStore()
 // 2026-12-12 管理员拍板:学生可发起 Y 场地预约/C 场地撤销/M 个人信息修改(仅联系方式),教师全部六类
@@ -253,8 +254,9 @@ function typeLabel(t) { return TYPE_LABELS[t] || t }
 function statusLabel(s) { return STATUS_LABELS[s] || s }
 function statusColor(s) { return STATUS_COLORS[s] || 'default' }
 function formatTime(v) { return v ? String(v).replace('T', ' ').slice(0, 19) : '-' }
+// 申请内容中文转述(E-16 走查拍板),未知结构回退 JSON
 function prettyPayload(payload) {
-  try { return JSON.stringify(JSON.parse(payload), null, 2) } catch { return payload }
+  return translatePayload(payload)
 }
 
 const activeTab = ref('submit')

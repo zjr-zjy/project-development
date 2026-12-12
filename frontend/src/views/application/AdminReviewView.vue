@@ -100,6 +100,7 @@ import {
   listAttachments,
   attachmentDownloadUrl,
 } from '../../api/application'
+import { translatePayload } from '../../utils/applicationPayload'
 
 const TYPE_LABELS = { X: '新开课', T: '调停课', Y: '场地预约', C: '场地撤销', R: '成绩返回', M: '信息修改' }
 const STATUS_LABELS = { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回', WITHDRAWN: '已撤回' }
@@ -119,8 +120,9 @@ function typeLabel(t) { return TYPE_LABELS[t] || t }
 function statusLabel(s) { return STATUS_LABELS[s] || s }
 function statusColor(s) { return STATUS_COLORS[s] || 'default' }
 function formatTime(v) { return v ? String(v).replace('T', ' ').slice(0, 19) : '-' }
+// 申请内容中文转述(E-16 走查拍板),未知结构回退 JSON
 function prettyPayload(payload) {
-  try { return JSON.stringify(JSON.parse(payload), null, 2) } catch { return payload }
+  return translatePayload(payload)
 }
 
 const columns = [
