@@ -12,9 +12,9 @@
         <a-select v-model:value="form.dayOfWeek" :options="dayOptions" style="width: 100px" />
       </a-form-item>
       <a-form-item label="节次">
-        <a-select v-model:value="form.sectionStart" :options="sectionOptions" style="width: 92px" />
+        <a-select v-model:value="form.sectionStart" :options="startOptions" style="width: 92px" />
         <span class="range-sep">-</span>
-        <a-select v-model:value="form.sectionEnd" :options="sectionOptions" style="width: 92px" />
+        <a-select v-model:value="form.sectionEnd" :options="endOptions" style="width: 92px" />
       </a-form-item>
       <a-form-item label="周次">
         <a-input v-model:value="form.weeks" placeholder="如 1-16 或 3,5,7" style="width: 150px" />
@@ -149,6 +149,18 @@ const form = reactive({
   buildingCode: undefined,
   venueType: undefined,
   minCapacity: undefined,
+})
+
+// 节次选项联动(拍板 2026-12-12):前一节不大于后一节,允许相等(单节查询)
+const startOptions = computed(() =>
+  sectionOptions.filter((o) => !form.sectionEnd || o.value <= form.sectionEnd))
+const endOptions = computed(() =>
+  sectionOptions.filter((o) => !form.sectionStart || o.value >= form.sectionStart))
+watch(() => form.sectionStart, (v) => {
+  if (v && form.sectionEnd && form.sectionEnd < v) form.sectionEnd = v
+})
+watch(() => form.sectionEnd, (v) => {
+  if (v && form.sectionStart && form.sectionStart > v) form.sectionStart = v
 })
 
 // 选楼栋后,校区未选则回填;类型强制同步为该楼类型(拍板 2026-12-12:楼栋已选⇒类型=该楼类型)
