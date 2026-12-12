@@ -1,8 +1,8 @@
 <template>
   <a-card title="审计日志" sub-title="操作埋点只读记录(仅管理员)">
     <a-space style="margin-bottom: 12px" wrap>
-      <a-input v-model:value="query.action" placeholder="动作代码,如 GRADE_PUBLISH" style="width: 220px" allowClear @press-enter="search" />
-      <a-input v-model:value="query.objectType" placeholder="对象类型,如 TEACHER" style="width: 180px" allowClear @press-enter="search" />
+      <a-select v-model:value="query.action" :options="actionOptions" placeholder="动作,如 登录" style="width: 220px" allowClear show-search option-filter-prop="label" @change="search" />
+      <a-select v-model:value="query.objectType" :options="objectTypeOptions" placeholder="对象类型,如 学生" style="width: 180px" allowClear @change="search" />
       <a-button type="primary" @click="search">查询</a-button>
       <a-button @click="reset">重置</a-button>
     </a-space>
@@ -19,8 +19,9 @@
           <span>{{ actionLabel(record.action) }}</span>
           <span v-if="record.objectId" class="object-id">#{{ record.objectId }}</span>
         </template>
+        <template v-else-if="column.key === 'objectType'">{{ objectTypeLabel(record.objectType) }}</template>
         <template v-else-if="column.key === 'result'">
-          <a-tag :color="record.result === 'SUCCESS' ? 'green' : 'red'">{{ record.result }}</a-tag>
+          <a-tag :color="record.result === 'SUCCESS' ? 'green' : 'red'">{{ resultLabel(record.result) }}</a-tag>
         </template>
         <template v-else-if="column.key === 'operatedAt'">{{ formatTime(record.operatedAt) }}</template>
         <template v-else-if="column.key === 'detail'">
@@ -38,7 +39,7 @@ import { listAuditLogs } from '../../api/audit'
 const columns = [
   { title: 'ID', dataIndex: 'id', width: 80 },
   { title: '动作', key: 'action', width: 220 },
-  { title: '对象类型', dataIndex: 'objectType', width: 140 },
+  { title: '对象类型', key: 'objectType', width: 140 },
   { title: '结果', key: 'result', width: 100 },
   { title: '操作人', dataIndex: 'operatorId', width: 90 },
   { title: 'IP', dataIndex: 'ip', width: 130 },
@@ -47,10 +48,16 @@ const columns = [
 ]
 
 // @Audited 埋点动作代码 → 中文简洁描述(2026-12-12 拍板);未登记代码兜底显示原码
+// 含 AuthService 程序化埋点(LOGIN/LOGOUT/LOGIN_FAIL/PASSWORD_CHANGE)与 MajorBackfillService(STUDENT_MAJOR_BACKFILL)
 const ACTION_LABELS = {
+  LOGIN: '登录',
+  LOGOUT: '退出登录',
+  LOGIN_FAIL: '登录失败',
+  PASSWORD_CHANGE: '修改密码',
+  PASSWORD_RESET: '重置密码',
   ACCOUNT_CREATE: '新建账号',
   ACCOUNT_STATUS_CHANGE: '账号状态变更',
-  PASSWORD_RESET: '重置密码',
+  STUDENT_MAJOR_BACKFILL: '学生专业回填',
   COLLEGE_CREATE: '新建学院',
   COLLEGE_UPDATE: '修改学院',
   COLLEGE_DELETE: '删除学院',
@@ -90,7 +97,31 @@ const ACTION_LABELS = {
   TEACHER_QUALIFICATION_UPDATE: '修改教师资质',
 }
 
+// 对象类型代码 → 中文
+const OBJECT_TYPE_LABELS = {
+  USER_ACCOUNT: '账号',
+  STUDENT: '学生',
+  TEACHER: '教师',
+  COURSE: '课程',
+  VENUE: '场地',
+  SCHEDULE: '排课',
+  GRADE: '成绩',
+  GRADE_RATIO: '成绩比例',
+  SEMESTER: '学期',
+  SEMESTER_CONFIG: '学期配置',
+  COLLEGE: '学院',
+  MAJOR: '专业',
+}
+
+// 筛选下拉选项:label 中文,value 仍传动作代码(后端按代码过滤)
+const actionOptions = Object.entries(ACTION_LABELS)
+  .map(([value, label]) => ({ value, label }))
+const objectTypeOptions = Object.entries(OBJECT_TYPE_LABELS)
+  .map(([value, label]) => ({ value, label }))
+
 function actionLabel(a) { return ACTION_LABELS[a] || a }
+function objectTypeLabel(t) { return t ? (OBJECT_TYPE_LABELS[t] || t) : '-' }
+function resultLabel(r) { return r === 'SUCCESS' ? '成功' : '失败' }
 
 const query = reactive({ action: '', objectType: '', page: 1, size: 20 })
 const data = ref({ items: [], total: 0, page: 1, size: 20 })
