@@ -309,6 +309,29 @@ public class CourseService {
     }
 
     /**
+     * 按任课教师查询课程(E-16 走查拍板):teacherId 必填,semester 可选精确过滤,
+     * 按课程 id 升序;供角色 E 班级统计的教师所带班级下拉组合。
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<CourseBasicDto> listByTeacher(Long teacherId, String semester) {
+        Specification<Course> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("teacherId"), teacherId));
+            if (hasText(semester)) {
+                predicates.add(cb.equal(root.get("semester"), semester.trim()));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        return repository.findAll(spec, Sort.by("id")).stream()
+                .map(course -> {
+                    TeacherBasicDto teacher = teacherApi.getBasic(course.getTeacherId());
+                    return new CourseBasicDto(course.getId(), course.getCourseNo(), course.getName(),
+                            course.getCredits(), course.getSemester(), course.getTeacherId(), teacher.name());
+                })
+                .toList();
+    }
+
+    /**
      * 课程选项(FR-CRS-02,C-06):按学期返回全部状态课程选项(编号、名称、学分),
      * semester 缺省时取当前学期;供管理端与成绩统计选择课程。
      */

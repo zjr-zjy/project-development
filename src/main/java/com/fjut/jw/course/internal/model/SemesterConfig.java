@@ -26,6 +26,10 @@ public class SemesterConfig {
     @Column(name = "semester_code", nullable = false, length = 20)
     private String semesterCode;
 
+    /** 适用学院,关联 college.id;NULL=全局默认配置(全学院共用初始状态),可按学院覆盖(2026-12-12 拍板) */
+    @Column(name = "college_id")
+    private Long collegeId;
+
     /** 节次时间映射 JSON 紧凑串:[{"no":1,"startTime":"08:00","endTime":"08:45"},...],节次 1~10 */
     @Column(name = "section_times", nullable = false, columnDefinition = "text")
     private String sectionTimes;
@@ -47,6 +51,14 @@ public class SemesterConfig {
 
     public void setSemesterCode(String semesterCode) {
         this.semesterCode = semesterCode;
+    }
+
+    public Long getCollegeId() {
+        return collegeId;
+    }
+
+    public void setCollegeId(Long collegeId) {
+        this.collegeId = collegeId;
     }
 
     public String getSectionTimes() {

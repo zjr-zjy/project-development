@@ -39,4 +39,10 @@ public interface CourseApi {
      * 返回课程编号、名称、学分、学期与任课教师,供角色 E 成绩与统计使用。
      */
     CourseBasicDto getBasic(Long courseId);
+
+    /**
+     * 按任课教师查询课程基本信息列表(E-16 走查拍板扩展,管理员班级统计"教师所带班级"
+     * 下拉使用)。teacherId 必填,semester 可选精确过滤;仅返回公开 DTO,不暴露 JPA 实体。
+     */
+    java.util.List<CourseBasicDto> listByTeacher(Long teacherId, String semester);
 }

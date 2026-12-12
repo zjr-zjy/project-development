@@ -20,7 +20,6 @@ import AdminReviewView from '../views/application/AdminReviewView.vue'
 import RosterPrintView from '../views/application/RosterPrintView.vue'
 import VenueAdminView from '../views/admin/VenueAdminView.vue'
 import ScheduleAdminView from '../views/admin/ScheduleAdminView.vue'
-import SemesterConfigView from '../views/admin/SemesterConfigView.vue'
 import TimetableView from '../views/course/TimetableView.vue'
 import FreeVenueView from '../views/course/FreeVenueView.vue'
 import AdminAuditLogView from '../views/admin/AdminAuditLogView.vue'
@@ -95,12 +94,6 @@ const routes = [
         name: 'schedule-admin',
         component: ScheduleAdminView,
         meta: { title: '排课管理', roles: ['ADMIN'], owner: 'C' },
-      },
-      {
-        path: 'admin/semester-configs',
-        name: 'admin-semester-configs',
-        component: SemesterConfigView,
-        meta: { title: '学期配置', roles: ['ADMIN'], owner: 'C' },
       },
       {
         path: 'admin/master-data',

@@ -188,7 +188,7 @@ public class ScheduleQueryService {
     /** 学期上下文经 SemesterConfigService 复用 4012 口径,排课行按教学班集合过滤 */
     private TimetableDto assemble(String semester, String ownerNo, String ownerName,
                                   List<Long> courseIds) {
-        SemesterConfigDetailDto config = semesterConfigService.getDetail(semester);
+        SemesterConfigDetailDto config = semesterConfigService.getDetail(semester, null);
         List<CourseSchedule> rows = courseIds.isEmpty()
                 ? List.of()
                 : scheduleRepository.findBySemesterAndCourseIdIn(semester, courseIds);

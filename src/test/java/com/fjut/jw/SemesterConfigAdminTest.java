@@ -4,7 +4,9 @@ import com.fjut.jw.course.internal.repository.SemesterConfigRepository;
 import com.fjut.jw.shared.internal.model.UserAccount;
 import com.fjut.jw.shared.internal.repository.UserAccountRepository;
 import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.student.internal.model.College;
 import com.fjut.jw.student.internal.model.Semester;
+import com.fjut.jw.student.internal.repository.CollegeRepository;
 import com.fjut.jw.student.internal.repository.SemesterRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +54,9 @@ class SemesterConfigAdminTest {
 
     @Autowired
     private SemesterRepository semesterRepository;
+
+    @Autowired
+    private CollegeRepository collegeRepository;
 
     @Autowired
     private UserAccountRepository accountRepository;
@@ -335,6 +340,130 @@ class SemesterConfigAdminTest {
 
         mockMvc.perform(get("/api/semester-configs/" + SEMESTER_A).session(adminSession))
                 .andExpect(jsonPath("$.code").value(4012));
+    }
+
+    /** 学院差异化(2026-12-12 拍板):按学院创建覆盖映射,初始状态一致(默认 10 节);
+     *  学院主数据缺失 9000;同学院重复 9000;全局行与学院行互不冲突;
+     *  详情带 collegeId 时学院行优先、缺失回落全局行;按 id 编辑/删除生效,缺失 4012;列表回填学院名称 */
+    @Test
+    void collegeSpecificConfig_crud_resolution_andIdEndpoints() throws Exception {
+        College college = new College();
+        college.setCollegeNo("91");
+        college.setName("测试学院91");
+        college.setType("学院");
+        collegeRepository.save(college);
+        Long collegeId = college.getId();
+
+        try {
+            // 全局默认行(不选学院)+ 学院覆盖行,均未携带映射 → 初始状态一致,默认 10 节
+            mockMvc.perform(post("/api/semester-configs").session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"semesterCode\":\"" + SEMESTER_A + "\"}")
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(0));
+
+            mockMvc.perform(post("/api/semester-configs").session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"semesterCode\":\"" + SEMESTER_A + "\",\"collegeId\":" + collegeId + "}")
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(0));
+
+            // 学院主数据缺失 9000
+            mockMvc.perform(post("/api/semester-configs").session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"semesterCode\":\"" + SEMESTER_B + "\",\"collegeId\":99999}")
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(9000));
+
+            // 同学院重复 9000;全局重复 9000(与学院行互不影响)
+            mockMvc.perform(post("/api/semester-configs").session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"semesterCode\":\"" + SEMESTER_A + "\",\"collegeId\":" + collegeId + "}")
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(9000));
+
+            mockMvc.perform(post("/api/semester-configs").session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"semesterCode\":\"" + SEMESTER_A + "\"}")
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(9000));
+
+            // 详情带 collegeId:学院行优先
+            mockMvc.perform(get("/api/semester-configs/" + SEMESTER_A + "?collegeId=" + collegeId)
+                            .session(adminSession))
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.sections.length()").value(10))
+                    .andExpect(jsonPath("$.data.sections[0].startTime").value("08:00"));
+
+            // 学院行编辑映射为 3 节后,带 collegeId 解析到学院行,不带解析到全局行(仍是默认 10 节)
+            String listJson = mockMvc.perform(get("/api/semester-configs").session(adminSession))
+                    .andExpect(jsonPath("$.data.total").value(2))
+                    .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            List<java.util.Map<String, Object>> items =
+                    com.jayway.jsonpath.JsonPath.read(listJson, "$.data.items[?(@.collegeId==" + collegeId + ")]");
+            String collegeRowId = String.valueOf(items.get(0).get("id"));
+            String collegeName = String.valueOf(items.get(0).get("collegeName"));
+            org.assertj.core.api.Assertions.assertThat(collegeName).isEqualTo("测试学院91");
+            List<java.util.Map<String, Object>> globalItems =
+                    com.jayway.jsonpath.JsonPath.read(listJson, "$.data.items[?(@.collegeId==null)]");
+            org.assertj.core.api.Assertions.assertThat(globalItems).hasSize(1);
+            String globalRowId = String.valueOf(globalItems.get(0).get("id"));
+
+            mockMvc.perform(put("/api/semester-configs/id/" + collegeRowId).session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"sectionTimes\":["
+                                    + "{\"no\":1,\"startTime\":\"09:00\",\"endTime\":\"09:50\"},"
+                                    + "{\"no\":2,\"startTime\":\"10:00\",\"endTime\":\"10:50\"},"
+                                    + "{\"no\":3,\"startTime\":\"11:00\",\"endTime\":\"11:50\"}]}")
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(0));
+
+            mockMvc.perform(get("/api/semester-configs/" + SEMESTER_A + "?collegeId=" + collegeId)
+                            .session(adminSession))
+                    .andExpect(jsonPath("$.data.sections.length()").value(3))
+                    .andExpect(jsonPath("$.data.sections[0].startTime").value("09:00"));
+
+            mockMvc.perform(get("/api/semester-configs/" + SEMESTER_A).session(adminSession))
+                    .andExpect(jsonPath("$.data.sections.length()").value(10));
+
+            // 不存在的学院覆盖请求回落全局行
+            mockMvc.perform(get("/api/semester-configs/" + SEMESTER_A + "?collegeId=99999")
+                            .session(adminSession))
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.sections.length()").value(10));
+
+            // 按 id 编辑/删除学院行;删除后带 collegeId 详情回落全局行;id 缺失 4012
+            mockMvc.perform(delete("/api/semester-configs/id/" + collegeRowId).session(adminSession)
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(0));
+
+            mockMvc.perform(get("/api/semester-configs/" + SEMESTER_A + "?collegeId=" + collegeId)
+                            .session(adminSession))
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.sections.length()").value(10));
+
+            mockMvc.perform(put("/api/semester-configs/id/999999").session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"sectionTimes\":[{\"no\":1,\"startTime\":\"08:00\",\"endTime\":\"08:45\"}]}")
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(4012));
+
+            mockMvc.perform(delete("/api/semester-configs/id/999999").session(adminSession)
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(4012));
+
+            // 全局行按学期码端点仍可编辑(兼容保留口径)
+            mockMvc.perform(put("/api/semester-configs/" + SEMESTER_A).session(adminSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"sectionTimes\":[{\"no\":1,\"startTime\":\"08:30\",\"endTime\":\"09:20\"}]}")
+                            .with(csrf().asHeader()))
+                    .andExpect(jsonPath("$.code").value(0));
+
+            mockMvc.perform(get("/api/semester-configs/" + SEMESTER_A).session(adminSession))
+                    .andExpect(jsonPath("$.data.sections[0].startTime").value("08:30"));
+        } finally {
+            collegeRepository.deleteById(collegeId);
+        }
     }
 
     private void createAccount(String username, String password, Role role) {

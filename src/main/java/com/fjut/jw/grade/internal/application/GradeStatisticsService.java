@@ -7,6 +7,7 @@ import com.fjut.jw.enrollment.EnrollmentStudentDto;
 import com.fjut.jw.grade.ClassStatisticsDto;
 import com.fjut.jw.grade.CourseStatisticsDto;
 import com.fjut.jw.grade.CourseStatisticsDto.DistributionBucket;
+import com.fjut.jw.grade.TeacherClassOptionDto;
 import com.fjut.jw.grade.internal.domain.Grade;
 import com.fjut.jw.grade.internal.infrastructure.GradeRepository;
 import com.fjut.jw.shared.common.BusinessException;
@@ -23,6 +24,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -148,6 +150,31 @@ public class GradeStatisticsService {
                 ? BigDecimal.ZERO.setScale(SCALE_RATE, RoundingMode.HALF_UP)
                 : BigDecimal.valueOf(pass).divide(BigDecimal.valueOf(denominator), SCALE_RATE, RoundingMode.HALF_UP);
         return new ClassStatisticsDto(studentCount, avgScore, avgGpa, passRate);
+    }
+
+    /**
+     * 教师任课班级选项(E-16 走查拍板,仅管理员):按教师(学期可选)取其课程在修学生的
+     * 学籍班级,与课程学期组合为 班级×学期 去重列表,供班级统计的管理员差异化检索入口;
+     * 教师视角仍限定本人课程、走原有班级统计,不需要本入口。
+     * 数据经 CourseApi/EnrollmentApi/StudentApi 内存组合,不跨模块 JOIN。
+     */
+    public List<TeacherClassOptionDto> teacherClasses(Long teacherId, String semester) {
+        EnrollmentApi enrollmentApi = requireEnrollmentApi();
+        Map<String, LinkedHashSet<String>> semestersByClass = new LinkedHashMap<>();
+        for (CourseBasicDto course : courseApi.listByTeacher(teacherId, semester)) {
+            for (EnrollmentStudentDto enrollment : enrollmentApi.listActiveStudents(course.courseId())) {
+                StudentBasicDto student = studentApi.getBasic(enrollment.studentId());
+                if (student == null || student.className() == null || student.className().isBlank()) {
+                    continue;
+                }
+                semestersByClass.computeIfAbsent(student.className().trim(), key -> new LinkedHashSet<>())
+                        .add(course.semester());
+            }
+        }
+        List<TeacherClassOptionDto> options = new ArrayList<>();
+        semestersByClass.forEach((className, semesters) ->
+                semesters.forEach(sem -> options.add(new TeacherClassOptionDto(className, sem))));
+        return options;
     }
 
     /**

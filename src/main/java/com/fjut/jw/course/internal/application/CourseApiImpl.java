@@ -54,4 +54,10 @@ public class CourseApiImpl implements CourseApi {
     public CourseBasicDto getBasic(Long courseId) {
         return courseService.getBasic(courseId);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<CourseBasicDto> listByTeacher(Long teacherId, String semester) {
+        return courseService.listByTeacher(teacherId, semester);
+    }
 }

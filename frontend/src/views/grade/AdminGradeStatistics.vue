@@ -4,10 +4,12 @@ import { useRoute } from 'vue-router'
 import { SearchOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
 import { listCourses } from '../../api/course'
+import { listTeacherOptions } from '../../api/teacher'
 import {
   getClassStatistics,
   getDefaultRatio,
   getCourseStatistics,
+  getTeacherClasses,
   setDefaultRatio,
 } from '../../api/grade'
 import { useUserStore } from '../../stores/user'
@@ -30,9 +32,32 @@ const form = reactive({
   // 班级/学期由用户输入,不硬编码具体班级(避免演示环境数据误导);带 semester 跳转时自动回填
   semester: route.query.semester ? String(route.query.semester) : '',
   className: '',
+  teacherId: undefined,
 })
 const classStats = ref(null)
 const classLoading = ref(false)
+
+// E-16 走查拍板:班级统计为教师专有口径(仅本人课程);管理员差异化——按教师检索其所带班级
+const teachers = ref([])
+const teacherClassOptions = ref([])
+
+const teacherOptions = computed(() => teachers.value.map((t) => ({
+  value: t.id,
+  label: `${t.teacherNo} ${t.name}`,
+})))
+const classNameOptions = computed(() => {
+  const seen = new Set()
+  return teacherClassOptions.value
+    .filter((o) => !form.semester || o.semester === form.semester)
+    .filter((o) => (seen.has(o.className) ? false : (seen.add(o.className), true)))
+    .map((o) => ({ value: o.className, label: o.className }))
+})
+const semesterOptions = computed(() => {
+  const seen = new Set()
+  return teacherClassOptions.value
+    .filter((o) => !seen.has(o.semester) && (seen.add(o.semester), true))
+    .map((o) => ({ value: o.semester, label: o.semester }))
+})
 
 const RANGES = ['<60', '60-69', '70-79', '80-89', '90-100']
 
@@ -97,6 +122,7 @@ async function saveDefaultRatio() {
 onMounted(async () => {
   if (isAdmin.value) {
     loadDefaultRatio()
+    teachers.value = await listTeacherOptions().catch(() => [])
   }
   courses.value = await listCourses({ page: 1, size: 100 })
     .then((data) => data.items || [])
@@ -106,6 +132,30 @@ onMounted(async () => {
   }
   fetchClassStats()
 })
+
+async function loadTeacherClasses() {
+  if (!form.teacherId) {
+    teacherClassOptions.value = []
+    return
+  }
+  teacherClassOptions.value = await getTeacherClasses({ teacherId: form.teacherId })
+    .then((data) => data || [])
+    .catch(() => [])
+}
+
+function onTeacherChange() {
+  form.className = ''
+  form.semester = ''
+  classStats.value = null
+  loadTeacherClasses()
+}
+
+function onSemesterChange() {
+  if (form.className && !classNameOptions.value.some((o) => o.value === form.className)) {
+    form.className = ''
+    classStats.value = null
+  }
+}
 
 async function fetchCourseStats() {
   if (!form.courseId) {
@@ -124,6 +174,7 @@ async function fetchCourseStats() {
 
 async function fetchClassStats() {
   if (!form.className.trim() || !form.semester.trim()) {
+    message.warning('请先选择班级和学期')
     return
   }
   classLoading.value = true
@@ -247,13 +298,47 @@ function format(value) {
 
     <a-card title="班级统计" size="small">
       <div class="toolbar">
-        <a-input v-model:value="form.className" placeholder="班级" style="width: 160px" />
-        <a-input v-model:value="form.semester" placeholder="学期" style="width: 160px" />
+        <template v-if="isAdmin">
+          <a-select
+            v-model:value="form.teacherId"
+            :options="teacherOptions"
+            show-search
+            option-filter-prop="label"
+            placeholder="选择教师"
+            style="width: 200px"
+            allow-clear
+            @change="onTeacherChange"
+          />
+          <a-select
+            v-model:value="form.className"
+            :options="classNameOptions"
+            show-search
+            option-filter-prop="label"
+            :placeholder="form.teacherId ? '班级(该教师所带)' : '先选择教师'"
+            :disabled="!form.teacherId"
+            style="width: 190px"
+            allow-clear
+          />
+          <a-select
+            v-model:value="form.semester"
+            :options="semesterOptions"
+            :placeholder="form.teacherId ? '学期' : '先选择教师'"
+            :disabled="!form.teacherId"
+            style="width: 170px"
+            allow-clear
+            @change="onSemesterChange"
+          />
+          <span class="hint">管理员可按教师检索其所带班级的班级统计</span>
+        </template>
+        <template v-else>
+          <a-input v-model:value="form.className" placeholder="班级" style="width: 160px" />
+          <a-input v-model:value="form.semester" placeholder="学期" style="width: 160px" />
+          <span class="hint">教师查询时仅统计本人课程范围内的成绩</span>
+        </template>
         <a-button type="primary" :loading="classLoading" @click="fetchClassStats">
           <template #icon><SearchOutlined /></template>
           查询
         </a-button>
-        <span class="hint">教师查询时仅统计本人课程范围内的成绩</span>
       </div>
       <a-descriptions v-if="classStats" :column="4" size="small" bordered>
         <a-descriptions-item label="学生数">{{ classStats.studentCount }}</a-descriptions-item>

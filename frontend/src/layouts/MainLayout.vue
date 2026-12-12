@@ -17,7 +17,6 @@ const MENU_MAP = {
   'admin-grade-statistics': { path: '/admin/grade-statistics', label: '成绩统计' },
   'venue-admin': { path: '/admin/venues', label: '场地管理' },
   'schedule-admin': { path: '/admin/schedules', label: '排课管理' },
-  'admin-semester-configs': { path: '/admin/semester-configs', label: '学期配置' },
   'free-venues': { path: '/free-venues', label: '空教室查询' },
   'master-data': { path: '/admin/master-data', label: '主数据' },
   'application-center': { path: '/applications', label: '申请中心' },
@@ -65,10 +64,7 @@ const menuItems = computed(() => {
   if (!items.some((item) => item.path === '/free-venues')) {
     items.push({ path: '/free-venues', label: '空教室查询' })
   }
-  // 学期配置入口(C-14):管理员本地追加,节次映射管理
-  if (store.user?.role === 'ADMIN' && !items.some((item) => item.path === '/admin/semester-configs')) {
-    items.push({ path: '/admin/semester-configs', label: '学期配置' })
-  }
+  // 学期配置入口(2026-12-12 拍板):并入主数据页第 3 Tab,独立菜单移除
   // 我的课表入口(C-12):管理员本地追加,按学号代查学生课表
   if (store.user?.role === 'ADMIN' && !items.some((item) => item.path === '/my-timetable')) {
     items.push({ path: '/my-timetable', label: '我的课表' })

@@ -246,6 +246,36 @@ class GradeStatisticsTest {
     }
 
     @Test
+    void teacherClasses_adminOnly_classSemesterPairs() throws Exception {
+        // E-16 走查拍板:管理员按教师取其所带班级×学期(来自在修学生学籍班级去重)
+        // T01971 名下 course1(2026-2027-1) 名单 5 人 + course2(2027-2028-1) 名单 1 人,班级均网工2401
+        mockMvc.perform(get("/api/grades/statistics/teacher-classes")
+                        .param("teacherId", String.valueOf(teacherId))
+                        .session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].className").value("网工2401"))
+                .andExpect(jsonPath("$.data[0].semester").value("2026-2027-1"))
+                .andExpect(jsonPath("$.data[1].className").value("网工2401"))
+                .andExpect(jsonPath("$.data[1].semester").value("2027-2028-1"));
+
+        // 学期过滤:仅 course2
+        mockMvc.perform(get("/api/grades/statistics/teacher-classes")
+                        .param("teacherId", String.valueOf(teacherId))
+                        .param("semester", "2027-2028-1")
+                        .session(adminSession))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].semester").value("2027-2028-1"));
+
+        // 教师不可用本接口(管理员差异化入口),403
+        mockMvc.perform(get("/api/grades/statistics/teacher-classes")
+                        .param("teacherId", String.valueOf(teacherId))
+                        .session(teacherSession))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void export_csv_adminOnly_withAudit() throws Exception {
         MvcResult result = mockMvc.perform(get("/api/grades/course/" + courseId1 + "/export")
                         .session(adminSession))

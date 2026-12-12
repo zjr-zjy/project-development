@@ -132,7 +132,7 @@ public class ScheduleController {
     @GetMapping("/calendar")
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     public ApiResponse<SemesterConfigDetailDto> calendar(@RequestParam String semester) {
-        return ApiResponse.ok(semesterConfigService.getDetail(semester));
+        return ApiResponse.ok(semesterConfigService.getDetail(semester, null));
     }
 
     /**

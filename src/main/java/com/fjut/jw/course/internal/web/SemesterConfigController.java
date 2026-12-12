@@ -49,15 +49,19 @@ public class SemesterConfigController {
 
     /**
      * 配置详情(C-09):按学期码,节次映射 + 学期主数据合并视图;全部登录用户(课表渲染消费)。
+     * collegeId 可选(2026-12-12 拍板):携带时该学院覆盖行优先,缺失回落全局默认行;
+     * 不携带读全局默认行(兼容既有消费方)。
      */
     @GetMapping("/{semesterCode}")
     @PreAuthorize("isAuthenticated()")
-    public ApiResponse<SemesterConfigDetailDto> detail(@PathVariable String semesterCode) {
-        return ApiResponse.ok(semesterConfigService.getDetail(semesterCode));
+    public ApiResponse<SemesterConfigDetailDto> detail(@PathVariable String semesterCode,
+                                                       @RequestParam(required = false) Long collegeId) {
+        return ApiResponse.ok(semesterConfigService.getDetail(semesterCode, collegeId));
     }
 
     /**
-     * 新增配置(C-09):学期主数据缺失 4012,学期码重复/映射非法 9000;仅管理员。
+     * 新增配置(C-09):学期主数据缺失 4012,学院主数据缺失/学期码重复/学院重复/映射非法 9000;仅管理员。
+     * collegeId 可选:空=全局默认配置,非空=该学院覆盖配置(各学院初始状态一致,默认 10 节)。
      */
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
@@ -67,7 +71,32 @@ public class SemesterConfigController {
     }
 
     /**
-     * 编辑节次映射(C-09):学期码不可修改;配置缺失 4012;仅管理员。
+     * 编辑节次映射(按配置行 id,2026-12-12 拍板新增):学期码与学院维度不可修改;配置缺失 4012;仅管理员。
+     * 主数据页第 3 Tab 对全局行与学院行统一走此端点。
+     */
+    @PutMapping("/id/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "SEMESTER_CONFIG_UPDATE", objectType = "SEMESTER_CONFIG", objectId = "#id")
+    public ApiResponse<Void> updateById(@PathVariable Long id,
+                                        @Valid @RequestBody SemesterConfigUpdateRequest request) {
+        semesterConfigService.updateById(id, request);
+        return ApiResponse.ok();
+    }
+
+    /**
+     * 删除配置(按配置行 id,2026-12-12 拍板新增):物理删除;配置缺失 4012;仅管理员;
+     * C-11 引入排课引用后须先校验引用再删除。
+     */
+    @DeleteMapping("/id/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Audited(action = "SEMESTER_CONFIG_DELETE", objectType = "SEMESTER_CONFIG", objectId = "#id")
+    public ApiResponse<Void> deleteById(@PathVariable Long id) {
+        semesterConfigService.deleteById(id);
+        return ApiResponse.ok();
+    }
+
+    /**
+     * 兼容保留:按学期码编辑全局默认行映射(既有调用方),学期码不可修改;全局行缺失 4012;仅管理员。
      */
     @PutMapping("/{semesterCode}")
     @PreAuthorize("hasRole('ADMIN')")
@@ -79,8 +108,7 @@ public class SemesterConfigController {
     }
 
     /**
-     * 删除配置(C-09):物理删除;配置缺失 4012;仅管理员;
-     * C-11 引入排课引用后须先校验引用再删除。
+     * 兼容保留:按学期码删除全局默认行(既有调用方);物理删除;全局行缺失 4012;仅管理员。
      */
     @DeleteMapping("/{semesterCode}")
     @PreAuthorize("hasRole('ADMIN')")

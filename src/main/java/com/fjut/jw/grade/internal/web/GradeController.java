@@ -7,6 +7,7 @@ import com.fjut.jw.grade.CourseStatisticsDto;
 import com.fjut.jw.grade.GradeRosterItemDto;
 import com.fjut.jw.grade.GpaOverviewDto;
 import com.fjut.jw.grade.MyGradesViewDto;
+import com.fjut.jw.grade.TeacherClassOptionDto;
 import com.fjut.jw.grade.internal.application.GradePublishService;
 import com.fjut.jw.grade.internal.application.GradeQueryService;
 import com.fjut.jw.grade.internal.application.GradeService;
@@ -142,6 +143,19 @@ public class GradeController {
             @RequestParam String semester) {
         return ApiResponse.ok(gradeStatisticsService.classStatistics(
                 className, semester, currentUserService.currentUser()));
+    }
+
+    /**
+     * 教师任课班级选项(E-16 走查拍板):仅管理员,按教师(学期可选)返回其所带班级×学期
+     * 组合,供班级统计的管理员差异化检索入口(先选教师→选班级→选学期→统计);
+     * 教师视角限定本人课程无需本接口。数据经课程/名单/学籍 API 内存组合。
+     */
+    @GetMapping("/statistics/teacher-classes")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<java.util.List<TeacherClassOptionDto>> teacherClasses(
+            @RequestParam Long teacherId,
+            @RequestParam(required = false) String semester) {
+        return ApiResponse.ok(gradeStatisticsService.teacherClasses(teacherId, semester));
     }
 
     /**

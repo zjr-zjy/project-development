@@ -291,7 +291,10 @@ public class ScheduleService {
             throw new BusinessException(ErrorCode.SEMESTER_CONFIG_MISSING,
                     "学期主数据缺失:" + semester + ",请先维护学期主数据");
         }
-        var config = semesterConfigRepository.findBySemesterCode(semester)
+        // 排课校验读全局默认配置行(2026-12-12 拍板:学院差异化为管理维度,校验基线取全局行)
+        var config = semesterConfigRepository.findBySemesterCodeAndCollegeIdIsNull(semester)
+                .or(() -> semesterConfigRepository.findBySemesterCodeOrderByIdAsc(semester)
+                        .stream().findFirst())
                 .orElseThrow(() -> new BusinessException(ErrorCode.SEMESTER_CONFIG_MISSING,
                         "学期配置缺失:" + semester + ",请先维护学期配置(节次映射)"));
         int maxSection = maxSectionOf(config.getSectionTimes());

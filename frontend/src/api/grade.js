@@ -40,6 +40,11 @@ export function getClassStatistics(params) {
   return request.get('/grades/statistics/class', { params })
 }
 
+// 教师任课班级选项(E-16 走查拍板):仅管理员,按教师(学期可选)返回班级×学期组合
+export function getTeacherClasses(params) {
+  return request.get('/grades/statistics/teacher-classes', { params })
+}
+
 /**
  * 成绩比例配置(E-11/E-14):课程级比例教师与管理员可读写,默认模板仅管理员可写;
  * 前端比例编辑弹窗实时预览加权总评依赖 getEffectiveRatio。

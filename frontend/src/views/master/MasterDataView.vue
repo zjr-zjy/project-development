@@ -12,6 +12,13 @@ import {
   updateCollege,
   updateMajor,
 } from '../../api/master'
+import {
+  createSemesterConfig,
+  deleteSemesterConfigById,
+  getSemesterConfig,
+  listSemesterConfigs,
+  updateSemesterConfigById,
+} from '../../api/semesterConfig'
 
 const activeTab = ref('colleges')
 
@@ -76,10 +83,41 @@ const collegeColumns = [
 const majorColumns = [
   { title: '专业号', dataIndex: 'majorNo', key: 'majorNo', width: 100 },
   { title: '专业名称', dataIndex: 'name', key: 'name' },
-  { title: '教育部代码', dataIndex: 'moeCode', key: 'moeCode', width: 130 },
+  { title: '教育部代码', dataIndex: 'moeCode', width: 130, key: 'moeCode' },
   { title: '所属学院', key: 'collegeName', width: 150 },
   { title: '操作', key: 'action', width: 150 },
 ]
+
+// ===== 学期配置(2026-12-12 拍板并入主数据页第 3 Tab;节次映射可按学院差异化,初始状态一致) =====
+const configLoading = ref(false)
+const configRows = ref([])
+const configPagination = reactive({
+  current: 1,
+  pageSize: 10,
+  total: 0,
+  showSizeChanger: true,
+  showTotal: (total) => `共 ${total} 条`,
+})
+const configColumns = [
+  { title: '学期码', dataIndex: 'semesterCode', width: 160 },
+  { title: '适用学院', key: 'collegeName', width: 180 },
+  { title: '节次数', key: 'sections', width: 90 },
+  { title: '节次概览', key: 'overview' },
+  { title: '操作', key: 'action', width: 180 },
+]
+const configCreateOpen = ref(false)
+const configSaving = ref(false)
+const configCreateFormRef = ref()
+const configCreateForm = reactive({ semesterCode: '', collegeId: undefined })
+const configCreateRules = {
+  semesterCode: [
+    { required: true, message: '请输入学期码' },
+    { max: 20, message: '学期码长度不能超过 20' },
+  ],
+}
+const configEditOpen = ref(false)
+const configEditTarget = ref(null)
+const configEditRows = ref([])
 
 // 主数据为种子维护的数据,删除仅在无引用时允许;引用校验提示由后端返回
 const collegeOptions = computed(() =>
@@ -99,6 +137,7 @@ const collegeNameById = computed(() => {
 onMounted(() => {
   fetchColleges()
   fetchMajors()
+  fetchConfigs()
 })
 
 async function fetchColleges() {
@@ -255,6 +294,135 @@ function confirmDeleteMajor(record) {
     },
   })
 }
+
+// ===== 学期配置:列表/新增/编辑映射/删除(按配置行 id 端点) =====
+async function fetchConfigs() {
+  configLoading.value = true
+  try {
+    const data = await listSemesterConfigs({
+      page: configPagination.current,
+      size: configPagination.pageSize,
+    })
+    configRows.value = data.items || []
+    configPagination.total = data.total || 0
+  } catch {
+    // 拦截器统一提示
+  } finally {
+    configLoading.value = false
+  }
+}
+
+function handleConfigTableChange(page) {
+  configPagination.current = page.current
+  configPagination.pageSize = page.pageSize
+  fetchConfigs()
+}
+
+function configOverview(sections) {
+  if (!sections || sections.length === 0) return '-'
+  const first = sections[0]
+  const last = sections[sections.length - 1]
+  return `${first.startTime} ~ ${last.endTime},共 ${sections.length} 节`
+}
+
+function openConfigCreate() {
+  configCreateForm.semesterCode = ''
+  configCreateForm.collegeId = undefined
+  configCreateOpen.value = true
+}
+
+async function submitConfigCreate() {
+  try {
+    await configCreateFormRef.value.validate()
+  } catch {
+    return
+  }
+  configSaving.value = true
+  try {
+    const payload = { semesterCode: configCreateForm.semesterCode.trim() }
+    if (configCreateForm.collegeId) payload.collegeId = configCreateForm.collegeId
+    await createSemesterConfig(payload)
+    message.success(configCreateForm.collegeId
+      ? '学期配置创建成功(该学院,默认 10 节映射)'
+      : '学期配置创建成功(全局默认,默认 10 节映射)')
+    configCreateOpen.value = false
+    configPagination.current = 1
+    fetchConfigs()
+  } catch {
+    // 4012 学期主数据缺失/9000 重复或学院缺失由 axios 拦截器统一提示
+  } finally {
+    configSaving.value = false
+  }
+}
+
+// 打开时拉详情最新值回填,PUT 以最新数据为基准(C-07 审查惯例)
+async function openConfigEdit(record) {
+  configEditTarget.value = null
+  configEditRows.value = []
+  configEditOpen.value = true
+  try {
+    const detail = await getSemesterConfig(record.semesterCode, record.collegeId)
+    configEditTarget.value = { ...record, detailSemesterCode: detail.semesterCode }
+    configEditRows.value = (detail.sections || []).map((s) => ({ ...s }))
+  } catch {
+    configEditOpen.value = false
+  }
+}
+
+function addConfigRow() {
+  const last = configEditRows.value[configEditRows.value.length - 1]
+  configEditRows.value.push({ no: (last?.no || 0) + 1, startTime: undefined, endTime: undefined })
+}
+
+function removeConfigRow(index) {
+  configEditRows.value.splice(index, 1)
+  configEditRows.value.forEach((row, i) => {
+    row.no = i + 1
+  })
+}
+
+async function submitConfigEdit() {
+  if (configEditRows.value.some((row) => !row.startTime || !row.endTime)) {
+    message.warning('请完整填写各节起止时间')
+    return
+  }
+  configSaving.value = true
+  try {
+    await updateSemesterConfigById(configEditTarget.value.id, {
+      sectionTimes: configEditRows.value.map((row) => ({
+        no: row.no,
+        startTime: row.startTime,
+        endTime: row.endTime,
+      })),
+    })
+    message.success('节次映射已更新')
+    configEditOpen.value = false
+    fetchConfigs()
+  } catch {
+    // 9000 映射结构非法由 axios 拦截器统一提示
+  } finally {
+    configSaving.value = false
+  }
+}
+
+function confirmDeleteConfig(record) {
+  Modal.confirm({
+    title: `确认删除学期「${record.semesterCode}」${record.collegeId ? '该学院' : '全局默认'}的节次配置?`,
+    content: '删除为物理删除;删除全局默认行后,既有课表渲染与排课校验将受影响(4012)。',
+    okText: '删除',
+    okType: 'danger',
+    cancelText: '取消',
+    onOk: async () => {
+      try {
+        await deleteSemesterConfigById(record.id)
+        message.success('学期配置已删除')
+        fetchConfigs()
+      } catch {
+        // 拦截器统一提示
+      }
+    },
+  })
+}
 </script>
 
 <template>
@@ -314,8 +482,92 @@ function confirmDeleteMajor(record) {
             </template>
           </a-table>
         </a-tab-pane>
+        <a-tab-pane key="semesterConfigs" tab="学期配置">
+          <div class="toolbar">
+            <span class="tip">
+              学期节次时间映射驱动课表渲染与排课校验;全局默认行全学院共用,可按学院创建覆盖映射(初始均为默认 10 节)。
+              学期主数据(起止日期/教学周)到「主数据-学期维护」或后端维护,学期码须已存在。
+            </span>
+            <div class="spacer" />
+            <a-button type="primary" @click="openConfigCreate">新增学期配置</a-button>
+          </div>
+          <a-table
+            row-key="id"
+            :columns="configColumns"
+            :data-source="configRows"
+            :loading="configLoading"
+            :pagination="configPagination"
+            @change="handleConfigTableChange"
+            size="middle"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'collegeName'">
+                <a-tag v-if="!record.collegeId" color="blue">全局默认</a-tag>
+                <span v-else>{{ record.collegeName || record.collegeId }}</span>
+              </template>
+              <template v-else-if="column.key === 'sections'">
+                {{ (record.sections || []).length }} 节
+              </template>
+              <template v-else-if="column.key === 'overview'">
+                {{ configOverview(record.sections) }}
+              </template>
+              <template v-else-if="column.key === 'action'">
+                <a-space>
+                  <a-button size="small" type="link" @click="openConfigEdit(record)">编辑映射</a-button>
+                  <a-button size="small" type="link" danger @click="confirmDeleteConfig(record)">删除</a-button>
+                </a-space>
+              </template>
+            </template>
+          </a-table>
+        </a-tab-pane>
       </a-tabs>
     </a-card>
+
+    <!-- 新增学期配置:仅填学期码 + 可选适用学院(空=全局默认),省略节次映射时后端采用默认 10 节 -->
+    <a-modal v-model:open="configCreateOpen" title="新增学期配置" ok-text="创建" cancel-text="取消"
+      :confirm-loading="configSaving" @ok="submitConfigCreate">
+      <a-form layout="vertical" :model="configCreateForm" :rules="configCreateRules" ref="configCreateFormRef">
+        <a-form-item label="学期码" name="semesterCode">
+          <a-input v-model:value="configCreateForm.semesterCode" placeholder="须与学期主数据一致,如 2026-2027-1" />
+        </a-form-item>
+        <a-form-item label="适用学院(不选=全局默认)" name="collegeId">
+          <a-select v-model:value="configCreateForm.collegeId" :options="collegeOptions" placeholder="不选则为全局默认配置"
+            allow-clear />
+        </a-form-item>
+        <a-alert
+          type="info"
+          show-icon
+          message="节次映射省略时使用系统默认:每天 10 节(08:00 起 45 分钟制,含午休/晚餐空隙),各学院初始状态一致。创建后可用「编辑映射」自定义该学院各节起止时间。"
+        />
+      </a-form>
+    </a-modal>
+
+    <!-- 编辑节次映射:学期码与适用学院不可修改,仅节次时间可改 -->
+    <a-modal v-model:open="configEditOpen" title="编辑节次映射" ok-text="保存" cancel-text="取消"
+      :confirm-loading="configSaving" width="560px" @ok="submitConfigEdit">
+      <a-descriptions v-if="configEditTarget" size="small" :column="1" style="margin-top: 12px">
+        <a-descriptions-item label="学期码(不可修改)">{{ configEditTarget.semesterCode }}</a-descriptions-item>
+        <a-descriptions-item label="适用学院(不可修改)">
+          <a-tag v-if="!configEditTarget.collegeId" color="blue">全局默认</a-tag>
+          <span v-else>{{ configEditTarget.collegeName || configEditTarget.collegeId }}</span>
+        </a-descriptions-item>
+      </a-descriptions>
+      <div class="section-rows">
+        <div v-for="(row, index) in configEditRows" :key="index" class="section-row">
+          <span class="row-no">第 {{ row.no }} 节</span>
+          <a-time-picker v-model:value="row.startTime" format="HH:mm" value-format="HH:mm" :allow-clear="false"
+            placeholder="开始" />
+          <span class="range-sep">-</span>
+          <a-time-picker v-model:value="row.endTime" format="HH:mm" value-format="HH:mm" :allow-clear="false"
+            placeholder="结束" />
+          <a-button type="link" size="small" danger :disabled="configEditRows.length <= 1"
+            @click="removeConfigRow(index)">移除</a-button>
+        </div>
+        <a-button type="dashed" block style="margin-top: 8px" @click="addConfigRow">增加节次</a-button>
+      </div>
+      <a-alert style="margin-top: 12px" type="info" show-icon
+        message="节次号 1~10 连续递增,结束须晚于开始,相邻节次不得重叠(允许空隙,如午休);违规返回参数非法。" />
+    </a-modal>
 
     <a-modal v-model:open="collegeOpen" :title="collegeMode === 'edit' ? '编辑学院' : '新增学院'" @ok="submitCollege">
       <a-form ref="collegeFormRef" layout="vertical" :model="collegeForm" :rules="collegeRules">
@@ -365,5 +617,26 @@ function confirmDeleteMajor(record) {
 .tip {
   color: rgba(0, 0, 0, 0.45);
   font-size: 12px;
+}
+
+.section-rows {
+  margin-top: 8px;
+}
+
+.section-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.row-no {
+  width: 64px;
+  color: #595959;
+  font-size: 13px;
+}
+
+.range-sep {
+  margin: 0 2px;
 }
 </style>
