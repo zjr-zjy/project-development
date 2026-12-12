@@ -1,13 +1,16 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { BarChartOutlined, DownloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
+import { listCourses } from '../../api/course'
 import { adminModifyGrade, adminQueryGrades, exportGradesCsv } from '../../api/grade'
 
 /**
  * 成绩管理查询(E-10,FR-GRD-02/03):班级/课程/学期/关键字/状态组合查询、
  * 已发布成绩修改(原因 ≥5 字,前后值确认)、成绩单导出(需先按课程过滤)。
+ * E-16 走查拍板:空教室同款热更新——选项类(学期/课程/状态)选定即自动查询收窄,
+ * 文本类(班级/学号姓名)300ms 防抖自动查询;查询按钮保留为手动强制刷新。
  */
 const router = useRouter()
 
@@ -21,6 +24,14 @@ const filters = reactive({
   status: '',
   courseId: '',
 })
+
+// 课程/学期下拉选项(与统计页同源,管理员可见全部课程)
+const courseOptions = ref([])
+const semesterOptions = ref([])
+const selectOptions = computed(() => courseOptions.value.map((c) => ({
+  value: c.id,
+  label: `${c.courseNo} ${c.name}(${c.semester})`,
+})))
 const pagination = reactive({
   current: 1,
   pageSize: 10,
@@ -51,7 +62,24 @@ const modifySaving = ref(false)
 const modifyTarget = ref(null)
 const modifyForm = reactive({ mode: 'score', score: null, status: '', reason: '' })
 
-onMounted(fetchData)
+onMounted(async () => {
+  fetchData()
+  courseOptions.value = await listCourses({ page: 1, size: 100 })
+    .then((data) => data.items || [])
+    .catch(() => [])
+  semesterOptions.value = [...new Set(courseOptions.value
+    .map((c) => c.semester).filter(Boolean))]
+    .sort()
+    .map((s) => ({ value: s, label: s }))
+})
+
+// 热更新:选项类选定即查(清空同样触发);文本类 300ms 防抖(watch 须声明在 reactive 之后)
+let debounceTimer = null
+watch(() => [filters.semester, filters.courseId, filters.status], () => search())
+watch(() => [filters.className, filters.keyword], () => {
+  clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(search, 300)
+})
 
 async function fetchData() {
   loading.value = true
@@ -132,7 +160,7 @@ async function submitModify() {
 
 async function onExport() {
   if (!String(filters.courseId).trim()) {
-    message.warning('导出按课程进行,请先填写课程 ID 过滤条件')
+    message.warning('导出按课程进行,请先选择课程过滤条件')
     return
   }
   exporting.value = true
@@ -148,7 +176,7 @@ async function onExport() {
 
 function goStatistics() {
   if (!String(filters.courseId).trim()) {
-    message.warning('统计按课程进行,请先填写课程 ID 过滤条件')
+    message.warning('统计按课程进行,请先选择课程过滤条件')
     return
   }
   router.push({
@@ -162,8 +190,24 @@ function goStatistics() {
   <div>
     <div class="toolbar">
       <a-input v-model:value="filters.className" placeholder="班级(模糊)" style="width: 130px" allow-clear />
-      <a-input v-model:value="filters.semester" placeholder="学期" style="width: 130px" allow-clear />
-      <a-input v-model:value="filters.courseId" placeholder="课程 ID" style="width: 110px" allow-clear />
+      <a-select
+        v-model:value="filters.semester"
+        :options="semesterOptions"
+        placeholder="学期"
+        style="width: 150px"
+        allow-clear
+        show-search
+        option-filter-prop="label"
+      />
+      <a-select
+        v-model:value="filters.courseId"
+        :options="selectOptions"
+        placeholder="课程"
+        style="width: 260px"
+        allow-clear
+        show-search
+        option-filter-prop="label"
+      />
       <a-input v-model:value="filters.keyword" placeholder="学号/姓名" style="width: 130px" allow-clear @press-enter="search" />
       <a-select
         v-model:value="filters.status"
@@ -176,6 +220,7 @@ function goStatistics() {
         <template #icon><SearchOutlined /></template>
         查询
       </a-button>
+      <span class="hint">筛选选定即自动查询收窄,按钮为手动刷新</span>
       <div class="spacer" />
       <a-button @click="goStatistics">
         <template #icon><BarChartOutlined /></template>
