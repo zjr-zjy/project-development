@@ -208,6 +208,16 @@ async function loadTimetable() {
   padding: 6px 4px;
 }
 
+/* 每节行最小高度:保证跨节次(rowspan)课程卡有足够空间落在格内,不把行撑乱 */
+.week-table tbody td {
+  height: 56px;
+}
+
+/* 课程格顶部对齐:卡片与起始节行顶对齐,视觉上落在格子内而非悬在两行之间 */
+.week-table td.course-cell {
+  vertical-align: top;
+}
+
 .section-col {
   width: 90px;
 }
@@ -241,12 +251,12 @@ async function loadTimetable() {
   background: #e6f4ff;
   border: 1px solid #91caff;
   border-radius: 6px;
-  padding: 6px 4px;
+  padding: 4px 4px;
   margin: 2px 0;
-  min-height: 52px;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  line-height: 1.3;
 }
 
 .course-name {
@@ -258,5 +268,6 @@ async function loadTimetable() {
 .course-meta {
   font-size: 12px;
   color: #595959;
+  line-height: 1.3;
 }
 </style>
