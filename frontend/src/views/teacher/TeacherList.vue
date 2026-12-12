@@ -177,7 +177,7 @@ async function saveQualification() {
       </div>
 
       <a-table :columns="columns" :data-source="rows" :loading="loading" row-key="id"
-        :pagination="pagination" @change="handleTableChange" size="middle" :scroll="{ x: 1080 }">
+        :pagination="pagination" @change="handleTableChange" size="middle" :scroll="{ x: 1080 }" :sticky="{ offsetHeader: 112 }">
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'status'">
             <a-tag :color="STATUS_COLOR[record.status] || 'default'">{{ record.status }}</a-tag>

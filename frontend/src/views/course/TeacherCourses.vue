@@ -101,6 +101,7 @@ function openRoster(record) {
         :pagination="pagination"
         @change="handleTableChange"
         size="middle"
+        :sticky="{ offsetHeader: 112 }"
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'seats'">

@@ -104,7 +104,7 @@ function confirmLogout() {
 
 <template>
   <a-layout class="layout">
-    <a-layout-sider v-model:collapsed="collapsed" collapsible theme="dark" :width="220">
+    <a-layout-sider v-model:collapsed="collapsed" collapsible theme="dark" :width="220" class="sider">
       <div class="logo">
         <span class="logo-mark">教</span>
         <span v-if="!collapsed" class="logo-text">教务管理系统</span>
@@ -163,6 +163,14 @@ function confirmLogout() {
   min-height: 100vh;
 }
 
+/* E-16 走查拍板:侧边栏与标题栏固定(整页 window 滚动,内容区不再分离滚动) */
+.sider {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: auto;
+}
+
 .logo {
   height: 56px;
   display: flex;
@@ -197,6 +205,9 @@ function confirmLogout() {
   align-items: center;
   justify-content: space-between;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  position: sticky;
+  top: 0;
+  z-index: 100;
 }
 
 .page-title {
@@ -224,5 +235,16 @@ function confirmLogout() {
   text-align: center;
   color: #bfbfbf;
   padding: 12px 0;
+}
+</style>
+
+<!-- 全局:列表页工具栏固定在标题栏下方(E-16 走查拍板),覆盖所有页面的 .toolbar -->
+<style>
+.toolbar {
+  position: sticky;
+  top: 64px;
+  z-index: 30;
+  background: #fff;
+  padding: 8px 0;
 }
 </style>

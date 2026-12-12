@@ -556,6 +556,7 @@ function goStatistics() {
       :scroll="{ x: 1200 }"
       :pagination="{ pageSize: 50, showTotal: (total) => `共 ${total} 人` }"
       size="middle"
+      :sticky="{ offsetHeader: 152 }"
     >
       <template #emptyText>
         {{ courseId ? '暂无学生选课' : '请先选择课程' }}

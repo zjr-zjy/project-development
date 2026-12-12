@@ -254,6 +254,7 @@ function isSelf(record) {
       :loading="loading"
       :pagination="pagination"
       :scroll="{ x: 900 }"
+      :sticky="{ offsetHeader: 112 }"
       @change="handleTableChange"
     >
       <template #bodyCell="{ column, record }">
@@ -360,6 +361,11 @@ function isSelf(record) {
   gap: 12px;
   margin-bottom: 16px;
   flex-wrap: wrap;
+  position: sticky;
+  top: 64px;
+  z-index: 30;
+  background: #fff;
+  padding: 8px 0;
 }
 
 .filters {

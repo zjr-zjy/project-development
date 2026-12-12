@@ -240,6 +240,7 @@ function goStatistics() {
       :pagination="pagination"
       @change="handleTableChange"
       size="middle"
+      :sticky="{ offsetHeader: 112 }"
     >
       <template #emptyText>暂无成绩记录</template>
       <template #bodyCell="{ column, record }">

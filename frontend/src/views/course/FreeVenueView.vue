@@ -71,6 +71,7 @@
       :loading="loading"
       :pagination="pagination"
       :scroll="{ x: 700 }"
+      :sticky="{ offsetHeader: 152 }"
       @change="handleTableChange"
     >
       <template #bodyCell="{ column, record }">
@@ -114,14 +115,15 @@ const BUILDINGS = [
   { code: 'NS02', campus: 'N', venueType: 'LAB' },
 ]
 
+// 星期显示统一为一二三四五六日(拍板 2026-12-12),value 仍为 1~7
 const dayOptions = [
-  { value: 1, label: '周一' },
-  { value: 2, label: '周二' },
-  { value: 3, label: '周三' },
-  { value: 4, label: '周四' },
-  { value: 5, label: '周五' },
-  { value: 6, label: '周六' },
-  { value: 7, label: '周日' },
+  { value: 1, label: '一' },
+  { value: 2, label: '二' },
+  { value: 3, label: '三' },
+  { value: 4, label: '四' },
+  { value: 5, label: '五' },
+  { value: 6, label: '六' },
+  { value: 7, label: '日' },
 ]
 const sectionOptions = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `第 ${i + 1} 节` }))
 const campusOptions = Object.entries(CAMPUS_LABEL).map(([value, label]) => ({ value, label }))

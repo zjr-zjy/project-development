@@ -36,6 +36,11 @@
                     <a-select v-model:value="t.originalStart" :options="periodOptions" />
                   </a-form-item>
                 </a-col>
+                <a-col :span="8">
+                  <a-form-item label="原课周次" required>
+                    <a-select v-model:value="t.originalWeeks" :options="weekOptions" />
+                  </a-form-item>
+                </a-col>
               </a-row>
               <a-form-item>
                 <a-checkbox v-model:checked="t.pureStop">纯停课(不安排现课)</a-checkbox>
@@ -58,7 +63,9 @@
                     </a-form-item>
                   </a-col>
                   <a-col :span="6">
-                    <a-form-item label="周次" required><a-input v-model:value="t.weeks" placeholder="如 1-16" /></a-form-item>
+                    <a-form-item label="周次" required>
+                      <a-select v-model:value="t.weekNo" :options="weekOptions" />
+                    </a-form-item>
                   </a-col>
                 </a-row>
                 <a-form-item label="现课场地" required><a-input v-model:value="t.venueId" placeholder="如 GJ01-302" /></a-form-item>
@@ -121,6 +128,7 @@
             row-key="appId"
             :pagination="minePagination"
             @change="onMineTableChange"
+            :sticky="{ offsetHeader: 64 }"
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'type'">{{ typeLabel(record.type) }}</template>
@@ -233,8 +241,13 @@ const STATUS_LABELS = { PENDING: '待审核', APPROVED: '已通过', REJECTED: '
 const STATUS_COLORS = { PENDING: 'orange', APPROVED: 'green', REJECTED: 'red', WITHDRAWN: 'default' }
 // 注意:statusOptions 的 map 会立即调用 statusLabel,必须声明在 STATUS_LABELS 之后(TDZ)
 const statusOptions = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'].map((v) => ({ value: v, label: statusLabel(v) }))
-const weekdayOptions = Array.from({ length: 7 }, (_, i) => ({ value: i + 1, label: `星期${i + 1}` }))
+// 星期表示统一为一二三四五六日(拍板 2026-12-12),value 仍为 1~7(1=一)
+const WEEKDAY_CN = ['一', '二', '三', '四', '五', '六', '日']
+const weekdayOptions = WEEKDAY_CN.map((c, i) => ({ value: i + 1, label: c }))
 const periodOptions = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `第${i + 1}节` }))
+// 周次改具体周选择(拍板 2026-12-12):第一周~第十六周,提交时传单值周次表达式(如 "3")
+const WEEK_CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六']
+const weekOptions = WEEK_CN.map((c, i) => ({ value: i + 1, label: `第${c}周` }))
 
 function typeLabel(t) { return TYPE_LABELS[t] || t }
 function statusLabel(s) { return STATUS_LABELS[s] || s }
@@ -249,7 +262,7 @@ const submitting = ref(false)
 
 const form = reactive({ type: 'M' })
 const x = reactive({ courseName: '', natureCode: '必修', hours: 32, credits: 2, capacity: 50, majorNo: '', semester: '' })
-const t = reactive({ teachingClassId: null, scheduleId: null, originalWeekday: 1, originalStart: 1, pureStop: false, replacementWeekday: 3, replacementStart: 3, replacementEnd: 4, weeks: '1-16', venueId: '', reason: '' })
+const t = reactive({ teachingClassId: null, scheduleId: null, originalWeekday: 1, originalStart: 1, originalWeeks: 1, pureStop: false, replacementWeekday: 3, replacementStart: 3, replacementEnd: 4, weekNo: 1, venueId: '', reason: '' })
 const y = reactive({ venueId: '', bookDate: '', startPeriod: 1, endPeriod: 2, reason: '' })
 const c = reactive({ bookingId: null })
 const r = reactive({ teachingClassId: null, reason: '' })
@@ -288,8 +301,8 @@ function buildPayload() {
     case 'X':
       return { courseName: x.courseName, natureCode: x.natureCode, hours: x.hours, credits: x.credits, capacity: x.capacity, majors: [x.majorNo], semester: x.semester }
     case 'T': {
-      const payload = { teachingClassId: t.teachingClassId, original: { scheduleId: t.scheduleId, weekday: t.originalWeekday, startPeriod: t.originalStart } }
-      payload.replacement = t.pureStop ? null : { weekday: t.replacementWeekday, startPeriod: t.replacementStart, endPeriod: t.replacementEnd, weeks: t.weeks, venueId: t.venueId }
+      const payload = { teachingClassId: t.teachingClassId, original: { scheduleId: t.scheduleId, weekday: t.originalWeekday, startPeriod: t.originalStart, weeks: String(t.originalWeeks) } }
+      payload.replacement = t.pureStop ? null : { weekday: t.replacementWeekday, startPeriod: t.replacementStart, endPeriod: t.replacementEnd, weeks: String(t.weekNo), venueId: t.venueId }
       payload.reason = t.reason
       return payload
     }
