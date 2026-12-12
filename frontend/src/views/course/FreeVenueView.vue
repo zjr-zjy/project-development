@@ -137,24 +137,6 @@ const typeOptions = [
   { value: 'LAB', label: '实验室' },
 ]
 
-// 选楼栋后,未选的校区/类型自动回填(未选择项被已选择项影响)
-watch(() => form.buildingCode, (code) => {
-  if (!code) return
-  const b = BUILDINGS.find((x) => x.code === code)
-  if (!b) return
-  if (!form.campus) form.campus = b.campus
-  if (!form.venueType) form.venueType = b.venueType
-})
-// 已选楼栋与新选的校区/类型矛盾时清空楼栋,杜绝矛盾组合静默空结果
-watch(() => [form.campus, form.venueType], () => {
-  if (!form.buildingCode) return
-  const b = BUILDINGS.find((x) => x.code === form.buildingCode)
-  if (b && ((form.campus && b.campus !== form.campus)
-    || (form.venueType && b.venueType !== form.venueType))) {
-    form.buildingCode = undefined
-  }
-})
-
 const loading = ref(false)
 const rows = ref([])
 const form = reactive({
@@ -167,6 +149,31 @@ const form = reactive({
   buildingCode: undefined,
   venueType: undefined,
   minCapacity: undefined,
+})
+
+// 选楼栋后,校区未选则回填;类型强制同步为该楼类型(拍板 2026-12-12:楼栋已选⇒类型=该楼类型)
+// 注意:watch 引用 form,必须声明在 form 之后(Vue watch 注册时会立即执行一次 getter 取旧值)
+watch(() => form.buildingCode, (code) => {
+  if (!code) return
+  const b = BUILDINGS.find((x) => x.code === code)
+  if (!b) return
+  if (!form.campus) form.campus = b.campus
+  form.venueType = b.venueType
+})
+// 类型被手动清空且楼栋已选时,按楼栋类型回填;改成与楼栋矛盾的类型则由下方 watch 清空楼栋
+watch(() => form.venueType, (t) => {
+  if (t || !form.buildingCode) return
+  const b = BUILDINGS.find((x) => x.code === form.buildingCode)
+  if (b) form.venueType = b.venueType
+})
+// 已选楼栋与新选的校区/类型矛盾时清空楼栋,杜绝矛盾组合静默空结果
+watch(() => [form.campus, form.venueType], () => {
+  if (!form.buildingCode) return
+  const b = BUILDINGS.find((x) => x.code === form.buildingCode)
+  if (b && ((form.campus && b.campus !== form.campus)
+    || (form.venueType && b.venueType !== form.venueType))) {
+    form.buildingCode = undefined
+  }
 })
 const pagination = reactive({
   current: 1,
