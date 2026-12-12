@@ -61,7 +61,7 @@
       class="tip"
       type="info"
       show-icon
-      message="查询逻辑:全部可用场地减去该学期该星期该节次且周次相交的已排课占用,与排课校验口径一致(仅返回可用状态场地)。"
+      message="选齐学期/星期/节次/周次后自动查询全部空教室;校区/楼栋/类型/容量每选一项在结果上即时收窄。查询逻辑:全部可用场地减去该学期该星期该节次且周次相交的已排课占用,与排课校验口径一致(仅返回可用状态场地)。"
     />
 
     <a-table
@@ -187,18 +187,14 @@ const columns = [
 
 const allPages = ref([])
 
-async function search() {
-  if (!form.semester || !form.dayOfWeek || !form.sectionStart || !form.sectionEnd
-    || !form.weeks.trim()) {
-    rows.value = []
-    pagination.total = 0
-    return
-  }
-  if (form.sectionEnd < form.sectionStart) {
-    rows.value = []
-    pagination.total = 0
-    return
-  }
+// 时间类条件(学期/星期/节次/周次)决定占用扣除,须后端查询;筛选类(校区/楼栋/类型/容量)为场地属性,前端本地收窄
+function timeReady() {
+  return form.semester && form.dayOfWeek && form.sectionStart && form.sectionEnd
+    && form.sectionEnd >= form.sectionStart && form.weeks.trim()
+}
+
+let fetchTimer = null
+async function fetchVenues() {
   loading.value = true
   try {
     const params = {
@@ -208,25 +204,51 @@ async function search() {
       sectionEnd: form.sectionEnd,
       weeks: form.weeks.trim(),
     }
-    if (form.campus) params.campus = form.campus
-    if (form.buildingCode) params.buildingCode = form.buildingCode
-    if (form.venueType) params.venueType = form.venueType
-    if (form.minCapacity) params.minCapacity = form.minCapacity
     const data = await availableVenues(params)
     allPages.value = data || []
     pagination.current = 1
-    applyPage()
   } catch {
     // 错误提示由 axios 拦截器统一处理(4010 周次非法/4012 学期配置缺失/9000 参数非法)
+    allPages.value = []
   } finally {
     loading.value = false
+    applyPage()
   }
 }
 
+// 热更新(拍板 2026-12-12):时间类条件选齐即自动查询显示全部空教室,300ms 防抖覆盖周次手输;未选齐清空结果
+watch(() => [form.semester, form.dayOfWeek, form.sectionStart, form.sectionEnd, form.weeks], () => {
+  if (fetchTimer) clearTimeout(fetchTimer)
+  if (!timeReady()) {
+    allPages.value = []
+    pagination.current = 1
+    applyPage()
+    return
+  }
+  fetchTimer = setTimeout(fetchVenues, 300)
+})
+
+// 每选择一个筛选选项,在已拉取结果上按范围本地收窄,即时生效不打后端
+watch(() => [form.campus, form.buildingCode, form.venueType, form.minCapacity], () => {
+  pagination.current = 1
+  applyPage()
+})
+
+async function search() {
+  if (!timeReady()) return
+  if (fetchTimer) clearTimeout(fetchTimer)
+  await fetchVenues()
+}
+
 function applyPage() {
+  const filtered = allPages.value.filter((r) =>
+    (!form.campus || r.campus === form.campus)
+    && (!form.buildingCode || r.buildingCode === form.buildingCode)
+    && (!form.venueType || r.venueType === form.venueType)
+    && (!form.minCapacity || r.capacity >= form.minCapacity))
   const start = (pagination.current - 1) * pagination.pageSize
-  rows.value = allPages.value.slice(start, start + pagination.pageSize)
-  pagination.total = allPages.value.length
+  rows.value = filtered.slice(start, start + pagination.pageSize)
+  pagination.total = filtered.length
 }
 
 function resetForm() {
