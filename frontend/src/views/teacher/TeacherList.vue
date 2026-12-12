@@ -157,8 +157,8 @@ async function saveQualification() {
       <div class="toolbar">
         <a-input v-model:value="filters.teacherNo" placeholder="工号(精确)" style="width: 140px" allow-clear />
         <a-input v-model:value="filters.name" placeholder="姓名(模糊)" style="width: 130px" allow-clear />
-        <a-input v-model:value="filters.department" placeholder="院系" style="width: 140px" allow-clear />
-        <a-input v-model:value="filters.title" placeholder="职称" style="width: 120px" allow-clear />
+        <a-input v-model:value="filters.department" placeholder="院系(模糊)" style="width: 140px" allow-clear />
+        <a-input v-model:value="filters.title" placeholder="职称(模糊)" style="width: 120px" allow-clear />
         <a-select v-model:value="filters.status" placeholder="状态" style="width: 110px" allow-clear
           :options="['在职', '停用'].map((s) => ({ value: s, label: s }))" />
         <a-button type="primary" @click="search">

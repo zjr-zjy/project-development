@@ -116,7 +116,8 @@ public class StudentService {
     }
 
     /**
-     * 组合分页查询(FR-STU-02):学号精确、姓名模糊、班级/专业/状态精确。
+     * 组合分页查询(FR-STU-02):学号精确;姓名/班级/专业为中文文本,模糊查询(E-16 走查拍板);
+     * 状态精确。
      */
     @Transactional(readOnly = true)
     public PageResult<StudentListDto> list(String studentNo, String name, String className,
@@ -130,10 +131,10 @@ public class StudentService {
                 predicates.add(cb.like(root.get("name"), "%" + name.trim() + "%"));
             }
             if (hasText(className)) {
-                predicates.add(cb.equal(root.get("className"), className.trim()));
+                predicates.add(cb.like(root.get("className"), "%" + className.trim() + "%"));
             }
             if (hasText(major)) {
-                predicates.add(cb.equal(root.get("major"), major.trim()));
+                predicates.add(cb.like(root.get("major"), "%" + major.trim() + "%"));
             }
             if (hasText(status)) {
                 predicates.add(cb.equal(root.get("status"), status.trim()));

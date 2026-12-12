@@ -166,6 +166,25 @@ class StudentAdminTest {
                 .andExpect(jsonPath("$.data.items[0].phoneMasked").value("138****2111"))
                 .andExpect(jsonPath("$.data.items[0].emailMasked").value("a***@school.edu"));
 
+        // E-16 走查拍板:班级/专业为中文模糊查询(部分片段命中;姓名条件隔离其他造数)
+        mockMvc.perform(get("/api/students")
+                        .session(adminSession)
+                        .param("name", "filtrA")
+                        .param("className", "网工")
+                        .param("page", "1")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2));
+
+        mockMvc.perform(get("/api/students")
+                        .session(adminSession)
+                        .param("name", "filtrA")
+                        .param("major", "网络")
+                        .param("page", "1")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2));
+
         // size 上限 100
         mockMvc.perform(get("/api/students")
                         .session(adminSession)

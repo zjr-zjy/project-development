@@ -161,7 +161,7 @@ function goStatistics() {
 <template>
   <div>
     <div class="toolbar">
-      <a-input v-model:value="filters.className" placeholder="班级" style="width: 130px" allow-clear />
+      <a-input v-model:value="filters.className" placeholder="班级(模糊)" style="width: 130px" allow-clear />
       <a-input v-model:value="filters.semester" placeholder="学期" style="width: 130px" allow-clear />
       <a-input v-model:value="filters.courseId" placeholder="课程 ID" style="width: 110px" allow-clear />
       <a-input v-model:value="filters.keyword" placeholder="学号/姓名" style="width: 130px" allow-clear @press-enter="search" />

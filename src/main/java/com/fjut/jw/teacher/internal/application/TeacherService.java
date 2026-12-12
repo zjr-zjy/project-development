@@ -120,7 +120,8 @@ public class TeacherService {
     }
 
     /**
-     * 组合分页查询(FR-TEA-02):工号精确、姓名模糊、院系/职称/状态精确。
+     * 组合分页查询(FR-TEA-02):工号精确;姓名/院系/职称为中文文本,模糊查询(E-16 走查拍板);
+     * 状态精确。
      */
     @Transactional(readOnly = true)
     public PageResult<TeacherListDto> list(String teacherNo, String name, String department,
@@ -134,10 +135,10 @@ public class TeacherService {
                 predicates.add(cb.like(root.get("name"), "%" + name.trim() + "%"));
             }
             if (hasText(department)) {
-                predicates.add(cb.equal(root.get("department"), department.trim()));
+                predicates.add(cb.like(root.get("department"), "%" + department.trim() + "%"));
             }
             if (hasText(title)) {
-                predicates.add(cb.equal(root.get("title"), title.trim()));
+                predicates.add(cb.like(root.get("title"), "%" + title.trim() + "%"));
             }
             if (hasText(status)) {
                 predicates.add(cb.equal(root.get("status"), status.trim()));

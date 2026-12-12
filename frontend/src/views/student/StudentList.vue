@@ -164,8 +164,8 @@ function onImported() {
       <div class="toolbar">
         <a-input v-model:value="filters.studentNo" placeholder="学号(精确)" style="width: 150px" allow-clear />
         <a-input v-model:value="filters.name" placeholder="姓名(模糊)" style="width: 130px" allow-clear />
-        <a-input v-model:value="filters.className" placeholder="班级" style="width: 130px" allow-clear />
-        <a-input v-model:value="filters.major" placeholder="专业" style="width: 130px" allow-clear />
+        <a-input v-model:value="filters.className" placeholder="班级(模糊)" style="width: 130px" allow-clear />
+        <a-input v-model:value="filters.major" placeholder="专业(模糊)" style="width: 130px" allow-clear />
         <a-select v-model:value="filters.status" placeholder="学籍状态" style="width: 120px" allow-clear
           :options="['在读', '休学', '退学', '毕业'].map((s) => ({ value: s, label: s }))" />
         <a-button type="primary" @click="search">

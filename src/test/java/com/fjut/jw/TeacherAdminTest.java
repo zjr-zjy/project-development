@@ -158,6 +158,25 @@ class TeacherAdminTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.items[0].name").value("张 filtrA"));
+
+        // E-16 走查拍板:院系/职称为中文模糊查询(部分片段命中;姓名条件隔离其他造数)
+        mockMvc.perform(get("/api/teachers")
+                        .session(adminSession)
+                        .param("name", "filtrA")
+                        .param("department", "计算机")
+                        .param("page", "1")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2));
+
+        mockMvc.perform(get("/api/teachers")
+                        .session(adminSession)
+                        .param("name", "filtrA")
+                        .param("title", "讲")
+                        .param("page", "1")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2));
     }
 
     @Test

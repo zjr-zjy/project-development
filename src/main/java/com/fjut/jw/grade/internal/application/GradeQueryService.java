@@ -141,7 +141,7 @@ public class GradeQueryService {
                 continue;
             }
             if (className != null && !className.isBlank()
-                    && !className.trim().equals(student.className())) {
+                    && !student.className().contains(className.trim())) {
                 continue;
             }
             if (semester != null && !semester.isBlank()
