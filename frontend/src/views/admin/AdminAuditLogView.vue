@@ -2,7 +2,7 @@
   <a-card title="审计日志" sub-title="操作埋点只读记录(仅管理员)">
     <a-space style="margin-bottom: 12px" wrap>
       <a-select v-model:value="query.action" :options="actionOptions" placeholder="动作,如 登录" style="width: 220px" allowClear show-search option-filter-prop="label" @change="search" />
-      <a-select v-model:value="query.objectType" :options="objectTypeOptions" placeholder="对象类型,如 学生" style="width: 180px" allowClear @change="search" />
+      <a-select v-model:value="query.objectType" :options="objectTypeOptions" placeholder="对象,如 学生" style="width: 180px" allowClear @change="search" />
       <a-button type="primary" @click="search">查询</a-button>
       <a-button @click="reset">重置</a-button>
     </a-space>
@@ -39,7 +39,7 @@ import { listAuditLogs } from '../../api/audit'
 const columns = [
   { title: 'ID', dataIndex: 'id', width: 80 },
   { title: '动作', key: 'action', width: 220 },
-  { title: '对象类型', key: 'objectType', width: 140 },
+  { title: '对象', key: 'objectType', width: 140 },
   { title: '结果', key: 'result', width: 100 },
   { title: '操作人', dataIndex: 'operatorId', width: 90 },
   { title: 'IP', dataIndex: 'ip', width: 130 },
