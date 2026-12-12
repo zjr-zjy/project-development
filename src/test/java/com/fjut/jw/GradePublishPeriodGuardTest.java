@@ -133,8 +133,9 @@ class GradePublishPeriodGuardTest {
         MvcResult result = mockMvc.perform(post("/api/courses")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
+                        // 独立学期码 2099-2098-1:避开 dev 演示录入期预置(LE-09 验收后 2026-2027-1 已配置,6008 守卫不再触发)
                         .content("{\"courseNo\":\"" + courseNo + "\",\"name\":\"录入期守护课程\",\"credits\":3.0"
-                                + ",\"hours\":48,\"category\":\"必修\",\"semester\":\"2026-2027-1\""
+                                + ",\"hours\":48,\"category\":\"必修\",\"semester\":\"2099-2098-1\""
                                 + ",\"capacity\":60,\"teacherId\":" + teacherId + ",\"description\":\"\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
