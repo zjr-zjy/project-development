@@ -26,10 +26,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * E-05 录入期 fail-closed 守护(默认上下文未配置 jw.grade.entry-periods):
+ * E-05 录入期 fail-closed 守护(显式清空录入期配置,自持前提):
  * 学期未配置录入期时发布被拒绝(6008),提示缺少配置,不得默认放行。
+ * LE-09 起 application-dev.yml 为 2026-2027-1 预置了演示录入期,
+ * 故本类显式覆盖该学期为空值,不依赖外部 yml 缺省。
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        "jw.grade.entry-periods.[2026-2027-1].start=",
+        "jw.grade.entry-periods.[2026-2027-1].end="
+})
 @AutoConfigureMockMvc
 class GradePublishPeriodGuardTest {
 
