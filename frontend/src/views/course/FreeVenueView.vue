@@ -1,6 +1,6 @@
 <template>
   <a-card :bordered="false">
-    <div class="sticky-block">
+    <div class="sticky-block" ref="stickyBlock">
       <a-form layout="inline" class="query-form">
       <a-form-item label="学期">
         <a-select
@@ -73,7 +73,7 @@
       :loading="loading"
       :pagination="pagination"
       :scroll="{ x: 700 }"
-      :sticky="{ offsetHeader: 228 }"
+      :sticky="{ offsetHeader: stickyOffset }"
       @change="handleTableChange"
     >
       <template #bodyCell="{ column, record }">
@@ -91,7 +91,7 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed, watch } from 'vue'
+import { reactive, ref, computed, watch, onMounted } from 'vue'
 import { availableVenues } from '../../api/schedule'
 import { semesterOptions } from '../../utils/semester'
 
@@ -142,6 +142,19 @@ const typeOptions = [
 ]
 
 const loading = ref(false)
+
+// 表头吸顶位置动态跟随固定块实际高度(提示框换行数随窗口宽度变化,固定偏移会露出数据行)
+const stickyBlock = ref<HTMLElement | null>(null)
+const stickyOffset = ref(228)
+onMounted(() => {
+  const el = stickyBlock.value
+  if (!el) return
+  const update = () => {
+    stickyOffset.value = 64 + Math.round(el.getBoundingClientRect().height)
+  }
+  update()
+  new ResizeObserver(update).observe(el)
+})
 const rows = ref([])
 const form = reactive({
   semester: undefined,
@@ -306,13 +319,13 @@ function handleTableChange(page) {
   top: 64px;
   z-index: 30;
   background: #fff;
+  padding-bottom: 16px;
 }
-
 .range-sep {
   margin: 0 4px;
 }
 
 .tip {
-  margin: 12px 0 16px;
+  margin: 12px 0 0;
 }
 </style>
