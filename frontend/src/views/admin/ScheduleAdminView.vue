@@ -99,7 +99,7 @@
         <a-row :gutter="12">
           <a-col :span="12">
             <a-form-item label="星期" name="dayOfWeek">
-              <a-select v-model:value="form.dayOfWeek" :options="dayOptions" placeholder="1=周一" />
+              <a-select v-model:value="form.dayOfWeek" :options="dayOptions" placeholder="1=一,7=日" />
             </a-form-item>
           </a-col>
           <a-col :span="12">
@@ -210,7 +210,8 @@ import {
 import { listVenues } from '../../api/venue'
 import { semesterOptions } from '../../utils/semester'
 
-const DAY_LABEL = { 1: '周一', 2: '周二', 3: '周三', 4: '周四', 5: '周五', 6: '周六', 7: '周日' }
+// 星期显示统一为一二三四五六日(拍板 2026-12-12),value 仍为 1~7(1=一)
+const DAY_LABEL = { 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '日' }
 const dayOptions = Object.entries(DAY_LABEL).map(([value, label]) => ({ value: Number(value), label }))
 const sectionOptions = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `第 ${i + 1} 节` }))
 

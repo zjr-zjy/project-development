@@ -240,7 +240,7 @@ class ApplicationReviewTest {
         scheduleIds.add(Long.parseLong(scheduleId));
 
         String appId = submitAndExtract("T", "{\"teachingClassId\":" + courseId + ","
-                + "\"original\":{\"scheduleId\":" + scheduleId + ",\"weekday\":1,\"startPeriod\":1},"
+                + "\"original\":{\"scheduleId\":" + scheduleId + ",\"weekday\":1,\"startPeriod\":1,\"weeks\":\"1-16\"},"
                 + "\"replacement\":{\"weekday\":3,\"startPeriod\":3,\"endPeriod\":4,"
                 + "\"weeks\":\"1-16\",\"venueId\":\"GJ01-101\"},\"reason\":\"教研会议冲突调课\"}");
 
@@ -264,7 +264,7 @@ class ApplicationReviewTest {
         scheduleIds.add(Long.parseLong(scheduleId));
 
         String appId = submitAndExtract("T", "{\"teachingClassId\":" + courseId + ","
-                + "\"original\":{\"scheduleId\":" + scheduleId + ",\"weekday\":2,\"startPeriod\":3},"
+                + "\"original\":{\"scheduleId\":" + scheduleId + ",\"weekday\":2,\"startPeriod\":3,\"weeks\":\"1-16\"},"
                 + "\"replacement\":null,\"reason\":\"公出停课一周\"}");
 
         mockMvc.perform(review(appId, "{\"action\":\"APPROVE\"}"))

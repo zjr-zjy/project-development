@@ -168,7 +168,7 @@ class ApplicationSubmitTest {
     void submitRescheduleSupportsPureStop() throws Exception {
         // 调课:原课(scheduleId 定位排课行)+ 现课完整时间槽
         submit(teacherSession, "T", "{\"teachingClassId\":990001,"
-                + "\"original\":{\"scheduleId\":990123,\"weekday\":1,\"startPeriod\":1},"
+                + "\"original\":{\"scheduleId\":990123,\"weekday\":1,\"startPeriod\":1,\"weeks\":\"1-16\"},"
                 + "\"replacement\":{\"weekday\":3,\"startPeriod\":2,\"endPeriod\":3,"
                 + "\"weeks\":\"1-16\",\"venueId\":\"GJ010101\"},\"reason\":\"教研会议冲突\"}")
                 .andExpect(jsonPath("$.code").value(0))
@@ -176,7 +176,7 @@ class ApplicationSubmitTest {
 
         // 纯停课:replacement 为 null
         submit(teacherSession, "T", "{\"teachingClassId\":990001,"
-                + "\"original\":{\"scheduleId\":990124,\"weekday\":2,\"startPeriod\":3},"
+                + "\"original\":{\"scheduleId\":990124,\"weekday\":2,\"startPeriod\":3,\"weeks\":\"1-16\"},"
                 + "\"replacement\":null,\"reason\":\"公出停课\"}")
                 .andExpect(jsonPath("$.code").value(0));
 
@@ -275,7 +275,7 @@ class ApplicationSubmitTest {
                 + "\"credits\":1,\"capacity\":30,\"majors\":[\"0101\"],\"semester\":\"2026-1\"}")
                 .andExpect(jsonPath("$.code").value(7004));
         submit(studentSession, "T", "{\"teachingClassId\":990001,\"original\":{\"scheduleId\":1,"
-                + "\"weekday\":1,\"startPeriod\":1},\"reason\":\"学生越权调课\"}")
+                + "\"weekday\":1,\"startPeriod\":1,\"weeks\":\"1-16\"},\"reason\":\"学生越权调课\"}")
                 .andExpect(jsonPath("$.code").value(7004));
         submit(studentSession, "R", "{\"teachingClassId\":990001,\"reason\":\"学生越权成绩返回\"}")
                 .andExpect(jsonPath("$.code").value(7004));

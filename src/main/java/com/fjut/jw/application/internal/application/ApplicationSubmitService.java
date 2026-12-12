@@ -161,9 +161,10 @@ public class ApplicationSubmitService {
     }
 
     /**
-     * T 调停课(D-11 联调演进):教学班 + 原课(scheduleId 定位排课行 + 星期/起始节次)必填;
+     * T 调停课(D-11 联调演进):教学班 + 原课(scheduleId 定位排课行 + 星期/起始节次/周次)必填;
      * 现课可空(null=纯停课,通过后物理删除排课行),非空时须为完整时间槽
      * (weekday/startPeriod/endPeriod/weeks/venueId,与排课更新参数对齐);理由必填。
+     * 原课周次(2026-12-12 拍板):与现课周次同为具体单周,格式校验在审批副作用调 SchedulePort 时统一执行。
      */
     private void validateReschedule(JsonNode payload) {
         requirePositiveLong(payload, "teachingClassId");
@@ -171,6 +172,7 @@ public class ApplicationSubmitService {
         requirePositiveLong(original, "scheduleId");
         requireIntRange(original, "weekday", 1, 7);
         requireIntRange(original, "startPeriod", 1, 10);
+        requireText(original, "weeks");
         JsonNode replacement = payload.get("replacement");
         if (replacement != null && !replacement.isNull()) {
             if (!replacement.isObject()) {

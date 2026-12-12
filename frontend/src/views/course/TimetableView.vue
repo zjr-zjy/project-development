@@ -87,15 +87,15 @@ import { classTimetable, studentTimetable, teacherTimetable } from '../../api/sc
 import { useUserStore } from '../../stores/user'
 import { currentSemester, semesterOptions } from '../../utils/semester'
 
-// dayOfWeek 契约:1~7,1=周一
+// dayOfWeek 契约:1~7,1=周一;星期显示统一为一二三四五六日(拍板 2026-12-12)
 const DAYS = [
-  { no: 1, label: '周一' },
-  { no: 2, label: '周二' },
-  { no: 3, label: '周三' },
-  { no: 4, label: '周四' },
-  { no: 5, label: '周五' },
-  { no: 6, label: '周六' },
-  { no: 7, label: '周日' },
+  { no: 1, label: '一' },
+  { no: 2, label: '二' },
+  { no: 3, label: '三' },
+  { no: 4, label: '四' },
+  { no: 5, label: '五' },
+  { no: 6, label: '六' },
+  { no: 7, label: '日' },
 ]
 
 const store = useUserStore()

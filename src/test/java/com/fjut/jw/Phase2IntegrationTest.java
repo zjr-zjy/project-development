@@ -1,4 +1,4 @@
-package com.fjut.jw;
+﻿package com.fjut.jw;
 
 import com.fjut.jw.application.internal.model.Application;
 import com.fjut.jw.application.internal.model.VenueBooking;
@@ -172,7 +172,7 @@ class Phase2IntegrationTest {
         enroll(studentAId, courseId);
 
         String payload = "{\"teachingClassId\":" + courseId
-                + ",\"original\":{\"scheduleId\":" + scheduleId + ",\"weekday\":1,\"startPeriod\":1}"
+                + ",\"original\":{\"scheduleId\":" + scheduleId + ",\"weekday\":1,\"startPeriod\":1,\"weeks\":\"1-16\"}"
                 + ",\"replacement\":{\"weekday\":4,\"startPeriod\":3,\"endPeriod\":4"
                 + ",\"weeks\":\"1-16\",\"venueId\":\"" + VENUE_ALT + "\"}"
                 + ",\"reason\":\"跨模块调课集成测试\"}";
@@ -199,7 +199,7 @@ class Phase2IntegrationTest {
         enroll(studentAId, courseId);
 
         String payload = "{\"teachingClassId\":" + courseId
-                + ",\"original\":{\"scheduleId\":" + scheduleId + ",\"weekday\":2,\"startPeriod\":3}"
+                + ",\"original\":{\"scheduleId\":" + scheduleId + ",\"weekday\":2,\"startPeriod\":3,\"weeks\":\"1-16\"}"
                 + ",\"replacement\":null,\"reason\":\"跨模块停课集成测试\"}";
         String appId = submit(teacherASession, "T", payload);
         review(adminSession, appId, "APPROVE", 0);
@@ -252,7 +252,7 @@ class Phase2IntegrationTest {
         String scheduleB = createSchedule(courseBId, 2, 3, 4, VENUE_ALT);
 
         String payload = "{\"teachingClassId\":" + courseBId
-                + ",\"original\":{\"scheduleId\":" + scheduleB + ",\"weekday\":2,\"startPeriod\":3}"
+                + ",\"original\":{\"scheduleId\":" + scheduleB + ",\"weekday\":2,\"startPeriod\":3,\"weeks\":\"1-16\"}"
                 + ",\"replacement\":{\"weekday\":1,\"startPeriod\":1,\"endPeriod\":2"
                 + ",\"weeks\":\"1-16\",\"venueId\":\"" + VENUE_MAIN + "\"}"
                 + ",\"reason\":\"调向已占用场地的冲突调课\"}";
