@@ -88,15 +88,30 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { reactive, ref, computed, watch } from 'vue'
 import { availableVenues } from '../../api/schedule'
 import { semesterOptions } from '../../utils/semester'
 
 const CAMPUS_LABEL = { G: '鼓山', B: '旗山北', N: '旗山南' }
 const VENUE_TYPE_LABEL = { TEACH: '教室', LAB: '实验室' }
+// 楼栋属性表(campus/venueType):联动过滤与反向回填的唯一依据,与 venue 主数据一致
 const BUILDINGS = [
-  'GJ01', 'GS01', 'BJ01', 'BJ02', 'BJ03', 'BJ04', 'BJ05',
-  'BS01', 'BS02', 'BS03', 'NJ01', 'NJ02', 'NJ03', 'NJ04', 'NS01', 'NS02',
+  { code: 'GJ01', campus: 'G', venueType: 'TEACH' },
+  { code: 'GS01', campus: 'G', venueType: 'LAB' },
+  { code: 'BJ01', campus: 'B', venueType: 'TEACH' },
+  { code: 'BJ02', campus: 'B', venueType: 'TEACH' },
+  { code: 'BJ03', campus: 'B', venueType: 'TEACH' },
+  { code: 'BJ04', campus: 'B', venueType: 'TEACH' },
+  { code: 'BJ05', campus: 'B', venueType: 'TEACH' },
+  { code: 'BS01', campus: 'B', venueType: 'LAB' },
+  { code: 'BS02', campus: 'B', venueType: 'LAB' },
+  { code: 'BS03', campus: 'B', venueType: 'LAB' },
+  { code: 'NJ01', campus: 'N', venueType: 'TEACH' },
+  { code: 'NJ02', campus: 'N', venueType: 'TEACH' },
+  { code: 'NJ03', campus: 'N', venueType: 'TEACH' },
+  { code: 'NJ04', campus: 'N', venueType: 'TEACH' },
+  { code: 'NS01', campus: 'N', venueType: 'LAB' },
+  { code: 'NS02', campus: 'N', venueType: 'LAB' },
 ]
 
 const dayOptions = [
@@ -110,11 +125,35 @@ const dayOptions = [
 ]
 const sectionOptions = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `第 ${i + 1} 节` }))
 const campusOptions = Object.entries(CAMPUS_LABEL).map(([value, label]) => ({ value, label }))
-const buildingOptions = BUILDINGS.map((code) => ({ value: code, label: code }))
+// 楼栋下拉按已选校区/类型联动过滤:选实验室只出实验楼,选鼓山只出鼓山楼栋(拍板 2026-12-12)
+const buildingOptions = computed(() =>
+  BUILDINGS
+    .filter((b) => (!form.campus || b.campus === form.campus)
+      && (!form.venueType || b.venueType === form.venueType))
+    .map((b) => ({ value: b.code, label: b.code })),
+)
 const typeOptions = [
   { value: 'TEACH', label: '教室' },
   { value: 'LAB', label: '实验室' },
 ]
+
+// 选楼栋后,未选的校区/类型自动回填(未选择项被已选择项影响)
+watch(() => form.buildingCode, (code) => {
+  if (!code) return
+  const b = BUILDINGS.find((x) => x.code === code)
+  if (!b) return
+  if (!form.campus) form.campus = b.campus
+  if (!form.venueType) form.venueType = b.venueType
+})
+// 已选楼栋与新选的校区/类型矛盾时清空楼栋,杜绝矛盾组合静默空结果
+watch(() => [form.campus, form.venueType], () => {
+  if (!form.buildingCode) return
+  const b = BUILDINGS.find((x) => x.code === form.buildingCode)
+  if (b && ((form.campus && b.campus !== form.campus)
+    || (form.venueType && b.venueType !== form.venueType))) {
+    form.buildingCode = undefined
+  }
+})
 
 const loading = ref(false)
 const rows = ref([])

@@ -97,6 +97,12 @@ public class ScheduleService {
         Set<Integer> weekSet = parseWeeks(request.weeks(), context.teachingWeeks());
         validateSlot(request.dayOfWeek(), request.sectionStart(), request.sectionEnd(),
                 context.maxSection());
+        // 拍板(2026-12-12):初始排课仅周一~周五,周六/周日不得有初始课表;
+        // 周末时段只能经调课申请(T 审批走 update 不受限)或管理员编辑已有排课行到达
+        if (request.dayOfWeek() != null && request.dayOfWeek() > 5) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "初始排课仅周一至周五(星期一~星期五),周末时段请走调课申请或编辑已有排课行:" + request.dayOfWeek());
+        }
 
         checkConflicts(semester, request.venueId(), course, request.dayOfWeek(),
                 request.sectionStart(), request.sectionEnd(), weekSet, null);

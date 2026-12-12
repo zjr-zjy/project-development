@@ -276,12 +276,23 @@ class ScheduleAdminTest {
                 .andExpect(jsonPath("$.code").value(4012));
     }
 
-    /** 时段与场地校验 9000:星期越界/节次越界/倒置/超配置节数/场地不存在/场地停用 */
+    /** 时段与场地校验 9000:星期越界/周末初始排课拒绝/节次越界/倒置/超配置节数/场地不存在/场地停用 */
     @Test
     void slotAndVenue_validations_9000() throws Exception {
         mockMvc.perform(post("/api/schedules").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(scheduleBody(courseAId, 8, 1, 2, "1-16", "GJ01-302"))
+                        .with(csrf().asHeader()))
+                .andExpect(jsonPath("$.code").value(9000));
+        // 周末初始排课拒绝 9000(拍板 2026-12-12):初始课表仅周一~周五,T 调课审批走 update 不受限
+        mockMvc.perform(post("/api/schedules").session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(scheduleBody(courseAId, 6, 1, 2, "1-16", "GJ01-302"))
+                        .with(csrf().asHeader()))
+                .andExpect(jsonPath("$.code").value(9000));
+        mockMvc.perform(post("/api/schedules").session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(scheduleBody(courseAId, 7, 1, 2, "1-16", "GJ01-302"))
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(9000));
         mockMvc.perform(post("/api/schedules").session(adminSession)
