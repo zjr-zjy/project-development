@@ -49,12 +49,12 @@
                   </a-col>
                   <a-col :span="6">
                     <a-form-item label="起始节次" required>
-                      <a-select v-model:value="t.replacementStart" :options="periodOptions" />
+                      <a-select v-model:value="t.replacementStart" :options="repStartOptions" />
                     </a-form-item>
                   </a-col>
                   <a-col :span="6">
                     <a-form-item label="结束节次" required>
-                      <a-select v-model:value="t.replacementEnd" :options="periodOptions" />
+                      <a-select v-model:value="t.replacementEnd" :options="repEndOptions" />
                     </a-form-item>
                   </a-col>
                   <a-col :span="6">
@@ -72,10 +72,10 @@
               <a-form-item label="使用日期" required><a-input v-model:value="y.bookDate" placeholder="yyyy-MM-dd" /></a-form-item>
               <a-row :gutter="12">
                 <a-col :span="8">
-                  <a-form-item label="起始节次" required><a-select v-model:value="y.startPeriod" :options="periodOptions" /></a-form-item>
+                  <a-form-item label="起始节次" required><a-select v-model:value="y.startPeriod" :options="yStartOptions" /></a-form-item>
                 </a-col>
                 <a-col :span="8">
-                  <a-form-item label="结束节次" required><a-select v-model:value="y.endPeriod" :options="periodOptions" /></a-form-item>
+                  <a-form-item label="结束节次" required><a-select v-model:value="y.endPeriod" :options="yEndOptions" /></a-form-item>
                 </a-col>
               </a-row>
               <a-form-item label="用途说明" required><a-textarea v-model:value="y.reason" :rows="2" /></a-form-item>
@@ -183,7 +183,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import {
   submitApplication,
@@ -254,6 +254,32 @@ const y = reactive({ venueId: '', bookDate: '', startPeriod: 1, endPeriod: 2, re
 const c = reactive({ bookingId: null })
 const r = reactive({ teachingClassId: null, reason: '' })
 const m = reactive({ field: 'phone', newValue: '', reason: '' })
+
+// 调课现课节次约束(拍板 2026-12-12):起始不得大于结束,允许相等(单节);
+// 两端选项互过滤 + watch 自动纠正兜底。注意:watch 必须声明在 reactive 之后(Vue watch 注册时
+// 立即执行 getter,声明在前依赖追踪静默失效——FreeVenueView 同款踩坑)
+const repStartOptions = computed(() =>
+  periodOptions.filter((o) => !t.replacementEnd || o.value <= t.replacementEnd))
+const repEndOptions = computed(() =>
+  periodOptions.filter((o) => !t.replacementStart || o.value >= t.replacementStart))
+watch(() => t.replacementStart, (v) => {
+  if (v && t.replacementEnd && t.replacementEnd < v) t.replacementEnd = v
+})
+watch(() => t.replacementEnd, (v) => {
+  if (v && t.replacementStart && t.replacementStart > v) t.replacementStart = v
+})
+
+// 场地预约节次同样适用(起始≤结束,允许相等)
+const yStartOptions = computed(() =>
+  periodOptions.filter((o) => !y.endPeriod || o.value <= y.endPeriod))
+const yEndOptions = computed(() =>
+  periodOptions.filter((o) => !y.startPeriod || o.value >= y.startPeriod))
+watch(() => y.startPeriod, (v) => {
+  if (v && y.endPeriod && y.endPeriod < v) y.endPeriod = v
+})
+watch(() => y.endPeriod, (v) => {
+  if (v && y.startPeriod && y.startPeriod > v) y.startPeriod = v
+})
 
 function onTypeChange() { /* 切换类型保留各自表单状态 */ }
 
