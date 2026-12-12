@@ -1,7 +1,7 @@
 <template>
   <a-card title="审计日志" sub-title="操作埋点只读记录(仅管理员)">
     <a-space style="margin-bottom: 12px" wrap>
-      <a-input v-model:value="query.action" placeholder="动作,如 TEACHER_CREATE" style="width: 220px" allowClear @press-enter="search" />
+      <a-input v-model:value="query.action" placeholder="动作代码,如 GRADE_PUBLISH" style="width: 220px" allowClear @press-enter="search" />
       <a-input v-model:value="query.objectType" placeholder="对象类型,如 TEACHER" style="width: 180px" allowClear @press-enter="search" />
       <a-button type="primary" @click="search">查询</a-button>
       <a-button @click="reset">重置</a-button>
@@ -15,7 +15,11 @@
       @change="onTableChange"
     >
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'result'">
+        <template v-if="column.key === 'action'">
+          <span>{{ actionLabel(record.action) }}</span>
+          <span v-if="record.objectId" class="object-id">#{{ record.objectId }}</span>
+        </template>
+        <template v-else-if="column.key === 'result'">
           <a-tag :color="record.result === 'SUCCESS' ? 'green' : 'red'">{{ record.result }}</a-tag>
         </template>
         <template v-else-if="column.key === 'operatedAt'">{{ formatTime(record.operatedAt) }}</template>
@@ -33,15 +37,60 @@ import { listAuditLogs } from '../../api/audit'
 
 const columns = [
   { title: 'ID', dataIndex: 'id', width: 80 },
-  { title: '动作', dataIndex: 'action', width: 200 },
+  { title: '动作', key: 'action', width: 220 },
   { title: '对象类型', dataIndex: 'objectType', width: 140 },
-  { title: '对象ID', dataIndex: 'objectId', width: 100 },
   { title: '结果', key: 'result', width: 100 },
   { title: '操作人', dataIndex: 'operatorId', width: 90 },
   { title: 'IP', dataIndex: 'ip', width: 130 },
   { title: '明细', key: 'detail', ellipsis: true },
   { title: '操作时间', key: 'operatedAt', width: 170 },
 ]
+
+// @Audited 埋点动作代码 → 中文简洁描述(2026-12-12 拍板);未登记代码兜底显示原码
+const ACTION_LABELS = {
+  ACCOUNT_CREATE: '新建账号',
+  ACCOUNT_STATUS_CHANGE: '账号状态变更',
+  PASSWORD_RESET: '重置密码',
+  COLLEGE_CREATE: '新建学院',
+  COLLEGE_UPDATE: '修改学院',
+  COLLEGE_DELETE: '删除学院',
+  MAJOR_CREATE: '新建专业',
+  MAJOR_UPDATE: '修改专业',
+  MAJOR_DELETE: '删除专业',
+  SEMESTER_CREATE: '新建学期',
+  SEMESTER_UPDATE: '修改学期',
+  SEMESTER_DELETE: '删除学期',
+  SEMESTER_CONFIG_CREATE: '新建学期配置',
+  SEMESTER_CONFIG_UPDATE: '修改学期配置',
+  SEMESTER_CONFIG_DELETE: '删除学期配置',
+  COURSE_CREATE: '新建课程',
+  COURSE_UPDATE: '修改课程',
+  COURSE_STATUS_CHANGE: '课程状态变更',
+  COURSE_RECOUNT: '课程人数重算',
+  VENUE_CREATE: '新建场地',
+  VENUE_UPDATE: '修改场地',
+  VENUE_STATUS_CHANGE: '场地状态变更',
+  VENUE_DELETE: '删除场地',
+  SCHEDULE_CREATE: '新建排课',
+  SCHEDULE_UPDATE: '修改排课',
+  SCHEDULE_DELETE: '删除排课',
+  ENROLLMENT_EXPORT: '导出选课名单',
+  GRADE_PUBLISH: '发布成绩',
+  GRADE_ADMIN_MODIFY: '管理员修改成绩',
+  GRADE_ADMIN_QUERY: '管理员查询成绩',
+  GRADE_EXPORT: '导出成绩',
+  GRADE_RATIO_SET: '设置成绩比例',
+  STUDENT_CREATE: '新建学生',
+  STUDENT_UPDATE: '修改学生',
+  STUDENT_IMPORT: '导入学生',
+  STUDENT_STATUS_CHANGE: '学籍状态变更',
+  TEACHER_CREATE: '新建教师',
+  TEACHER_UPDATE: '修改教师',
+  TEACHER_STATUS_CHANGE: '教师状态变更',
+  TEACHER_QUALIFICATION_UPDATE: '修改教师资质',
+}
+
+function actionLabel(a) { return ACTION_LABELS[a] || a }
 
 const query = reactive({ action: '', objectType: '', page: 1, size: 20 })
 const data = ref({ items: [], total: 0, page: 1, size: 20 })
@@ -96,5 +145,10 @@ onMounted(load)
   word-break: break-all;
   font-size: 12px;
   color: #555;
+}
+.object-id {
+  margin-left: 4px;
+  font-size: 12px;
+  color: #999;
 }
 </style>
