@@ -22,6 +22,7 @@ const items = computed(() => {
       { label: '姓名', value: p.name },
       { label: '性别', value: p.gender },
       { label: '班级', value: p.className },
+      { label: '班级编码', value: p.classCode || '未登记' },
       { label: '专业', value: p.major },
       { label: '入学年份', value: String(p.gradeYear) },
       { label: '手机号', value: p.phone || '未填写' },

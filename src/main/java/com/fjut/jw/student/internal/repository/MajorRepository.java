@@ -19,5 +19,8 @@ public interface MajorRepository extends JpaRepository<Major, Long>, JpaSpecific
 
     java.util.List<Major> findByCollegeId(Long collegeId);
 
+    /** 按专业名称查询(E-16 走查拍板,档案页班级编码反解析用);重名时由调用方取第一条 */
+    java.util.List<Major> findByName(String name);
+
     long countByCollegeId(Long collegeId);
 }

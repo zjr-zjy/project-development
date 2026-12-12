@@ -37,6 +37,10 @@ import java.util.List;
 @Service
 public class StudentService {
 
+    /** 中文班名「专业名+年级级+序班」解析(E-16 走查拍板,档案页班级编码反解析用) */
+    private static final java.util.regex.Pattern CLASS_NAME_CN_PATTERN =
+            java.util.regex.Pattern.compile("^(.+?)(\\d{4})级(\\d+)班$");
+
     private final StudentRepository repository;
     private final AccountApi accountApi;
     private final MajorRepository majorRepository;
@@ -148,14 +152,31 @@ public class StudentService {
 
     /**
      * 学生本人档案(B-08):按当前登录账户 refId 定位,只读返回完整联系方式。
+     * E-16 走查拍板:班级数据中文化后,额外反解析班级编码(专业号-年级-班序)供档案页并显;
+     * 班名不符格式或专业名未命中主数据时编码为 null(前端隐藏)。
      */
     @Transactional(readOnly = true)
     public StudentMeDto getMyProfile(Long studentId) {
         Student student = repository.findById(studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "学生不存在"));
         return new StudentMeDto(String.valueOf(student.getId()), student.getStudentNo(), student.getName(),
-                student.getGender(), student.getClassName(), student.getMajor(), student.getGradeYear(),
+                student.getGender(), student.getClassName(), deriveClassCode(student.getClassName()),
+                student.getMajor(), student.getGradeYear(),
                 student.getPhone(), student.getEmail(), student.getStatus(), student.getEnrollDate());
+    }
+
+    /** 中文班名「专业名+年级级+序班」→ 班级编码「专业号-年级-班序」;不命中时 null */
+    private String deriveClassCode(String className) {
+        if (className == null) {
+            return null;
+        }
+        java.util.regex.Matcher matcher = CLASS_NAME_CN_PATTERN.matcher(className);
+        if (!matcher.matches()) {
+            return null;
+        }
+        return majorRepository.findByName(matcher.group(1)).stream().findFirst()
+                .map(major -> major.getMajorNo() + "-" + matcher.group(2) + "-" + matcher.group(3))
+                .orElse(null);
     }
 
     private void applyFields(Student student, String name, String gender, String className,
