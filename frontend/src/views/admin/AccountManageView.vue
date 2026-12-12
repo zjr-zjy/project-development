@@ -34,7 +34,6 @@ const columns = [
   { title: '用户名', dataIndex: 'username', key: 'username' },
   { title: '显示名', dataIndex: 'displayName', key: 'displayName' },
   { title: '角色', dataIndex: 'role', key: 'role', width: 100 },
-  { title: '关联ID', dataIndex: 'refId', key: 'refId', width: 100 },
   { title: '状态', dataIndex: 'status', key: 'status', width: 90 },
   { title: '最后登录', dataIndex: 'lastLoginAt', key: 'lastLoginAt', width: 180 },
   { title: '操作', key: 'action', width: 190 },
@@ -269,9 +268,6 @@ function isSelf(record) {
         </template>
         <template v-else-if="column.key === 'lastLoginAt'">
           {{ formatTime(record.lastLoginAt) }}
-        </template>
-        <template v-else-if="column.key === 'refId'">
-          {{ record.refId || '-' }}
         </template>
         <template v-else-if="column.key === 'action'">
           <a-space>
