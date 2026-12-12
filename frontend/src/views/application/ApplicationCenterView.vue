@@ -236,10 +236,6 @@ const statusOptions = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'].map((v) =
 const weekdayOptions = Array.from({ length: 7 }, (_, i) => ({ value: i + 1, label: `星期${i + 1}` }))
 const periodOptions = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `第${i + 1}节` }))
 
-const statusOptions = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'].map((v) => ({ value: v, label: statusLabel(v) }))
-const weekdayOptions = Array.from({ length: 7 }, (_, i) => ({ value: i + 1, label: `星期${i + 1}` }))
-const periodOptions = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `第${i + 1}节` }))
-
 function typeLabel(t) { return TYPE_LABELS[t] || t }
 function statusLabel(s) { return STATUS_LABELS[s] || s }
 function statusColor(s) { return STATUS_COLORS[s] || 'default' }

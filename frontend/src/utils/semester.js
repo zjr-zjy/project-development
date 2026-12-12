@@ -9,12 +9,16 @@ export function currentSemester(date = new Date()) {
   return `${year - 1}-${year}-2`
 }
 
-// 以当前学期为中心前后各 2 学年的学期下拉选项
+// 以当前学期为中心前后各 2 学年的学期下拉选项;去掉晚于当前学期的选项——
+// 未来学期主数据未经维护时选中会触发 4012"学期主数据缺失"(C-11 fail-closed),直接不给选项。
 export function semesterOptions() {
-  const startYear = Number(currentSemester().split('-')[0])
+  const cur = currentSemester()
+  const startYear = Number(cur.split('-')[0])
   const list = []
   for (let y = startYear - 2; y <= startYear + 2; y++) {
     list.push(`${y}-${y + 1}-1`, `${y}-${y + 1}-2`)
   }
-  return list.map((s) => ({ value: s, label: s }))
+  return list
+    .filter((s) => s <= cur)
+    .map((s) => ({ value: s, label: s }))
 }
