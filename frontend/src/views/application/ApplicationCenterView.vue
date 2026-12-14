@@ -88,9 +88,28 @@
               <a-form-item label="用途说明" required><a-textarea v-model:value="y.reason" :rows="2" /></a-form-item>
             </template>
 
-            <!-- C 场地撤销 -->
+            <!-- C 场地撤销:占用记录下拉选择(走查补齐,替代手填 bookingId);接口不可用时回退手输 -->
             <template v-if="form.type === 'C'">
-              <a-form-item label="占用记录ID" required><a-input-number v-model:value="c.bookingId" style="width: 100%" /></a-form-item>
+              <a-form-item label="选择占用记录" required>
+                <a-select
+                  v-model:value="c.bookingId"
+                  :options="bookingOptions"
+                  :loading="bookingsLoading"
+                  show-search
+                  option-filter-prop="label"
+                  placeholder="选择要撤销的场地占用"
+                  style="width: 100%"
+                />
+              </a-form-item>
+              <a-alert
+                v-if="bookingOptions.length === 0 && !bookingsLoading"
+                type="info"
+                show-icon
+                message="暂无占用中的场地记录:仅本人场地预约申请审核通过后才会产生占用,已撤销的占用不再显示。"
+              />
+              <a-form-item v-if="bookingsLoadFailed" label="占用记录ID(查询接口不可用时手输)" required>
+                <a-input-number v-model:value="c.bookingId" style="width: 100%" />
+              </a-form-item>
             </template>
 
             <!-- R 成绩返回 -->
@@ -196,6 +215,7 @@ import { message } from 'ant-design-vue'
 import {
   submitApplication,
   listMyApplications,
+  listMyBookings,
   withdrawApplication,
   uploadAttachment,
   listAttachments,
@@ -292,6 +312,30 @@ watch(() => y.startPeriod, (v) => {
 })
 watch(() => y.endPeriod, (v) => {
   if (v && y.startPeriod && y.startPeriod > v) y.startPeriod = v
+})
+
+// C 类撤销占用下拉(走查补齐):切换到"场地撤销"时加载本人 ACTIVE 占用,替代手填 bookingId
+const bookingsLoading = ref(false)
+const bookingsLoadFailed = ref(false)
+const bookings = ref([])
+const bookingOptions = computed(() => bookings.value.map((b) => ({
+  value: Number(b.bookingId),
+  label: `#${b.bookingId} · ${b.venueId} · ${b.bookDate} · 第${b.startPeriod}-${b.endPeriod}节 · 申请${b.appId}`,
+})))
+async function loadMyBookings() {
+  bookingsLoading.value = true
+  bookingsLoadFailed.value = false
+  try {
+    bookings.value = await listMyBookings()
+  } catch (e) {
+    bookings.value = []
+    bookingsLoadFailed.value = true
+  } finally {
+    bookingsLoading.value = false
+  }
+}
+watch(() => form.type, (v) => {
+  if (v === 'C') loadMyBookings()
 })
 
 function onTypeChange() { /* 切换类型保留各自表单状态 */ }

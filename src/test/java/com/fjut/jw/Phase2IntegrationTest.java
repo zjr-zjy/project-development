@@ -1,4 +1,4 @@
-﻿package com.fjut.jw;
+package com.fjut.jw;
 
 import com.fjut.jw.application.internal.model.Application;
 import com.fjut.jw.application.internal.model.VenueBooking;

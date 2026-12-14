@@ -9,6 +9,7 @@ import com.fjut.jw.application.internal.web.dto.ApplicationReviewRequest;
 import com.fjut.jw.application.internal.web.dto.ApplicationReviewedDto;
 import com.fjut.jw.application.internal.web.dto.ApplicationSubmitRequest;
 import com.fjut.jw.application.internal.web.dto.ApplicationSubmittedDto;
+import com.fjut.jw.application.internal.web.dto.MyBookingDto;
 import com.fjut.jw.shared.common.ApiResponse;
 import com.fjut.jw.shared.common.PageResult;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * 申请提交与审核接口(FR-APP,角色 D,D-10/D-11)。
@@ -73,6 +76,15 @@ public class ApplicationController {
     @PostMapping
     public ApiResponse<ApplicationSubmittedDto> submit(@RequestBody ApplicationSubmitRequest request) {
         return ApiResponse.ok(submitService.submit(request.type(), request.payload()));
+    }
+
+    /**
+     * 我的场地占用(走查补齐):本人 Y 类申请产生的 ACTIVE 占用,供 C 类撤销下拉选择,
+     * 替代原先无处查询只能手填 bookingId 的缺口;教师/学生可查,管理员 1005。
+     */
+    @GetMapping("/my-bookings")
+    public ApiResponse<List<MyBookingDto>> myBookings() {
+        return ApiResponse.ok(queryService.myBookings());
     }
 
     /**

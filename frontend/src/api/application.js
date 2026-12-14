@@ -9,6 +9,11 @@ export function listMyApplications(params) {
   return request.get('/applications/my', { params })
 }
 
+/** 我的场地占用(C 类撤销下拉数据源):本人 Y 类申请产生的 ACTIVE 占用 */
+export function listMyBookings() {
+  return request.get('/applications/my-bookings')
+}
+
 export function listAllApplications(params) {
   return request.get('/applications', { params })
 }

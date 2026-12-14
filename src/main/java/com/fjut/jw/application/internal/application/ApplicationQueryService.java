@@ -1,8 +1,11 @@
 package com.fjut.jw.application.internal.application;
 
+import com.fjut.jw.application.internal.domain.ApplicationType;
 import com.fjut.jw.application.internal.model.Application;
 import com.fjut.jw.application.internal.repository.ApplicationRepository;
+import com.fjut.jw.application.internal.repository.VenueBookingRepository;
 import com.fjut.jw.application.internal.web.dto.ApplicationListItemDto;
+import com.fjut.jw.application.internal.web.dto.MyBookingDto;
 import com.fjut.jw.shared.common.PageResult;
 import com.fjut.jw.shared.security.CurrentUserDto;
 import com.fjut.jw.shared.security.CurrentUserService;
@@ -25,15 +28,18 @@ import java.util.function.Predicate;
 public class ApplicationQueryService {
 
     private final ApplicationRepository applicationRepository;
+    private final VenueBookingRepository venueBookingRepository;
     private final CurrentUserService currentUserService;
     private final TeacherApi teacherApi;
     private final StudentApi studentApi;
 
     public ApplicationQueryService(ApplicationRepository applicationRepository,
+                                   VenueBookingRepository venueBookingRepository,
                                    CurrentUserService currentUserService,
                                    TeacherApi teacherApi,
                                    StudentApi studentApi) {
         this.applicationRepository = applicationRepository;
+        this.venueBookingRepository = venueBookingRepository;
         this.currentUserService = currentUserService;
         this.teacherApi = teacherApi;
         this.studentApi = studentApi;
@@ -68,6 +74,42 @@ public class ApplicationQueryService {
     public PageResult<ApplicationListItemDto> allApplications(String status, String type, int page, int size) {
         currentUserService.requireRole(Role.ADMIN);
         return pageOf(applicationRepository.findAll(), status, type, page, size);
+    }
+
+    /**
+     * 我的场地占用(走查补齐):本人 Y 类申请通过后产生的 ACTIVE 占用,供 C 类撤销下拉选择。
+     * 归属口径与 C 类提交侧校验一致(占用.app_id → Y 类申请.applicantId = 本人);
+     * 已撤销(CANCELLED)不返回;管理员无申请入口(1005,与 my 口径一致)。
+     */
+    @Transactional(readOnly = true)
+    public List<MyBookingDto> myBookings() {
+        CurrentUserDto user = currentUserService.currentUser();
+        String myNo;
+        if (user.role() == Role.TEACHER) {
+            myNo = teacherApi.getBasic(user.refId()).teacherNo();
+        } else if (user.role() == Role.STUDENT) {
+            myNo = studentApi.getBasic(user.refId()).studentNo();
+        } else {
+            currentUserService.requireRole(Role.TEACHER); // 管理员访问统一 1005
+            return null;
+        }
+        List<String> myBookingAppIds = applicationRepository
+                .findByApplicantIdAndType(myNo, ApplicationType.VENUE_BOOKING.code())
+                .stream().map(Application::getAppId).toList();
+        if (myBookingAppIds.isEmpty()) {
+            return List.of();
+        }
+        return venueBookingRepository
+                .findByAppIdInAndStatusOrderByBookingIdAsc(myBookingAppIds, "ACTIVE")
+                .stream()
+                .map(booking -> new MyBookingDto(
+                        String.valueOf(booking.getBookingId()),
+                        booking.getAppId(),
+                        booking.getVenueId(),
+                        booking.getBookDate().toString(),
+                        booking.getStartPeriod(),
+                        booking.getEndPeriod()))
+                .toList();
     }
 
     private PageResult<ApplicationListItemDto> pageOf(List<Application> all, String status, String type,
