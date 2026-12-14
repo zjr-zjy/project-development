@@ -14,4 +14,7 @@ public interface TeacherRepository extends JpaRepository<Teacher, Long>, JpaSpec
     java.util.Optional<Teacher> findByTeacherNo(String teacherNo);
 
     boolean existsByTeacherNo(String teacherNo);
+
+    /** 工号生成种子:同前缀(学院号+专业号+入职年份)已用流水计数,教师不物理删除,计数即最大流水号 */
+    long countByTeacherNoStartingWith(String prefix);
 }

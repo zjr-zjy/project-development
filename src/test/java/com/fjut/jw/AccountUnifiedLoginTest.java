@@ -56,8 +56,8 @@ class AccountUnifiedLoginTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
-    /** 本测试固定使用的登录名,前后清理 */
-    private static final String ADMIN_NO = "A00001";
+    /** 本测试固定使用的登录名,前后清理;取 A00901 避开 dev 种子管理员 A00001~A00005(B-11),防止清理误删种子账号 */
+    private static final String ADMIN_NO = "A00901";
     private static final String LEGACY_STUDENT_NO = "2024999901";
     private static final String TWELVE_DIGIT_NO = "202401039901";
     private static final String TEACHER_NO = "T01999";
