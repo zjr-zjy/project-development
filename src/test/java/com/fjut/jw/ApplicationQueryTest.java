@@ -10,6 +10,8 @@ import com.fjut.jw.shared.internal.model.UserAccount;
 import com.fjut.jw.shared.internal.repository.UserAccountRepository;
 import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.student.CollegeApi;
+import com.fjut.jw.student.MajorApi;
+import com.fjut.jw.student.MajorDto;
 import com.fjut.jw.teacher.internal.repository.TeacherRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +76,12 @@ class ApplicationQueryTest {
     @Autowired
     private TeacherRepository teacherRepository;
 
+    @Autowired
+    private MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属与清理前缀,MajorDto.id 为字符串契约) */
+    private MajorDto csMajor;
+
     private MockHttpSession teacherSession;
     private MockHttpSession adminSession;
     private MockHttpSession studentSession;
@@ -97,8 +105,9 @@ class ApplicationQueryTest {
         adminSession = login("admin_d13", "Passw0rd");
         studentSession = login("student_d13", "Passw0rd");
 
-        createTeacher(TEACHER_NO, "D13查询教师");
-        teacherSession = login(TEACHER_NO, TEACHER_NO);
+        String teacherNo = createTeacher(TEACHER_NO, "D13查询教师");
+        // 关联账户初始密码为工号后 6 位
+        teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
     }
 
     @AfterEach
@@ -112,10 +121,15 @@ class ApplicationQueryTest {
                 accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
     }
 
+    /** 按自动工号前缀(T+01+专业号+2026)清理教师与联动账户,防重跑残留 */
     private void cleanupTeachers() {
+        String prefix = "T01" + csMajor().majorNo() + "2026";
         teacherRepository.findAll().stream()
-                .filter(t -> TEACHER_NO.equals(t.getTeacherNo()))
+                .filter(t -> t.getTeacherNo().startsWith(prefix))
                 .forEach(teacherRepository::delete);
+        accountRepository.findAll().stream()
+                .filter(a -> a.getUsername().startsWith(prefix))
+                .forEach(accountRepository::delete);
     }
 
     @Test
@@ -291,19 +305,32 @@ class ApplicationQueryTest {
                 .andExpect(jsonPath("$.code").value(0));
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private String createTeacher(String teacherNo, String name) throws Exception {
         String csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
-        mockMvc.perform(post("/api/teachers")
+        MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name + "\""
-                                + ",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajor().id() + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
-        usernames.add(teacherNo);
-        return 0;
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于登录与清理
+        String generatedNo = teacherRepository.findById(id).orElseThrow().getTeacherNo();
+        usernames.add(generatedNo);
+        return generatedNo;
+    }
+
+    /** 01 学院首个专业懒加载缓存(工号自动生成归属与清理前缀) */
+    private MajorDto csMajor() {
+        if (csMajor == null) {
+            csMajor = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow();
+        }
+        return csMajor;
     }
 
     private void createAccount(String username, Role role, Long refId) {

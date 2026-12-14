@@ -49,6 +49,12 @@ class CourseCapacityTest {
     /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
     private String csCollegeId;
 
+    @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
+
         @Autowired
     private MockMvc mockMvc;
 
@@ -203,8 +209,11 @@ class CourseCapacityTest {
 
     @Test
     void recount_teacherForbidden() throws Exception {
-        createTeacher("T01901");
-        MockHttpSession teacherSession = login("T01901", "T01901");
+        long teacherId = createTeacher("T01901");
+        // 不传工号由后端自动生成,回读生成工号登录;关联账户初始密码为工号后 6 位
+        String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
+        MockHttpSession teacherSession = login(teacherNo,
+                teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
         mockMvc.perform(post("/api/courses/1/recount")
                         .session(teacherSession)
                         .with(csrf().asHeader()))
@@ -236,24 +245,30 @@ class CourseCapacityTest {
     }
 
     private long createTeacher(String teacherNo) throws Exception {
-        createdTeacherNos.add(teacherNo);
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         }
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
+        }
                 MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"容量张老师"
-                                + teacherNo.substring(teacherNo.length() - 2) + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
+                        .content("{\"name\":\"容量张老师" + teacherNo.substring(teacherNo.length() - 2)
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\","
                                 + "\"department\":\"网络工程系\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdUsernames.add(teacherNo);
         lastTeacherId = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于登录与清理
+        String generatedNo = teacherRepository.findById(lastTeacherId).orElseThrow().getTeacherNo();
+        createdTeacherNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
         return lastTeacherId;
     }
 

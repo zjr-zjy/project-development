@@ -14,4 +14,7 @@ public interface StudentRepository extends JpaRepository<Student, Long>, JpaSpec
     java.util.Optional<Student> findByStudentNo(String studentNo);
 
     boolean existsByStudentNo(String studentNo);
+
+    /** 学号生成种子:同前缀(S+学院号+专业号+入学年份)已用流水计数,学生不物理删除,计数即最大流水号 */
+    long countByStudentNoStartingWith(String prefix);
 }

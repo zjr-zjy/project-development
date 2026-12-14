@@ -59,17 +59,24 @@ public class StudentService {
      */
     @Transactional
     public Long create(StudentCreateRequest request) {
-        if (repository.existsByStudentNo(request.studentNo())) {
+        // 学号二选一路径:显式学号(导入/测试造数兼容)沿用既有口径;不传则按种子规则自动生成(前端新路径)
+        String studentNo;
+        if (hasText(request.studentNo())) {
+            studentNo = request.studentNo().trim();
+        } else {
+            studentNo = nextStudentNo(request.collegeNo(), request.majorNo(), request.enrollDate());
+        }
+        if (repository.existsByStudentNo(studentNo)) {
             throw new BusinessException(ErrorCode.STUDENT_NO_EXISTS);
         }
         Student student = new Student();
         applyFields(student, request.name(), request.gender(), request.className(),
                 request.major(), request.gradeYear(), request.phone(), request.email(), request.enrollDate());
-        student.setStudentNo(request.studentNo());
+        student.setStudentNo(studentNo);
         applyMajorAssociation(student, request.collegeNo(), request.majorNo());
         student = repository.save(student);
         // 账户创建失败时随本事务回滚;用户名重复抛 1008
-        accountApi.createLinkedAccount(request.studentNo(), Role.STUDENT, student.getId());
+        accountApi.createLinkedAccount(studentNo, Role.STUDENT, student.getId());
         return student.getId();
     }
 
@@ -219,6 +226,31 @@ public class StudentService {
         }
         student.setCollegeId(college.getId());
         student.setMajorId(major.getId());
+    }
+
+    /**
+     * 学号生成种子:S+学院号(2位)+专业号(4位)+入学年份(4位)+流水(3位),共 14 位,与教师工号统一同构;
+     * 流水按同前缀从 001 递增(学生不物理删除,前缀计数即最大流水号),超 999 报错;
+     * 自动生成路径 collegeNo/majorNo 必填,且专业号前 2 位须与学院号一致(B-09 专业号=学院号+院内序号);
+     * 并发竞态由 uk_student_no 唯一键兜底。
+     */
+    private String nextStudentNo(String collegeNo, String majorNo, LocalDate enrollDate) {
+        if (!hasText(collegeNo) || !hasText(majorNo)) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "自动生成学号时必须选择所属学院与专业");
+        }
+        String college = collegeNo.trim();
+        String major = majorNo.trim();
+        if (!college.matches("\\d{2}") || !major.matches("\\d{4}") || !major.startsWith(college)) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "学院号(2位)与专业号(4位)不匹配,专业号前两位应为学院号");
+        }
+        String prefix = "S" + college + major + String.format("%04d", enrollDate.getYear());
+        long seq = repository.countByStudentNoStartingWith(prefix) + 1;
+        if (seq > 999) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "学号流水号超出 3 位上限:" + prefix);
+        }
+        return prefix + String.format("%03d", seq);
     }
 
     /**

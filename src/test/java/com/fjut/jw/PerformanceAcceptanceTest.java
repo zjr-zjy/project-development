@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * NFR-P-02:单次选课提交 ≤ 3 秒(容量满快速失败由 D 的 EnrollmentConcurrencyTest 覆盖);
  * NFR-P-03:1 万条数据量下,分页查询单页返回 ≤ 1 秒;
  * NFR-P-04:单次 100 条成绩批量保存 ≤ 5 秒。
- * 数据约定:学号 9904xxxx、课程号 LF04Pxxx、教师工号 T0110xx(B-12 工号规则 T+学院位+流水,01 学院空闲段)、管理员 admin_le04 为本测试专用段,前后置清理;
+ * 数据约定:学号 9904xxxx、课程号 LF04Pxxx、教师工号自动生成(T+学院号+专业号+入职年份+流水,按清理列表回收)、管理员 admin_le04 为本测试专用段,前后置清理;
  * 走真实 HTTP 层(MockMvc 含过滤器链与事务)计量响应时间,经真实选课链路的并发选课同时回归 LE-01 事件链修复。
  */
 @SpringBootTest(properties = {
@@ -66,6 +66,12 @@ class PerformanceAcceptanceTest {
     /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
     private String csCollegeId;
 
+    @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
+
         @Autowired
     private MockMvc mockMvc;
 
@@ -80,6 +86,12 @@ class PerformanceAcceptanceTest {
 
     @Autowired
     private EnrollmentEventRepository eventRepository;
+
+    @Autowired
+    private com.fjut.jw.teacher.internal.repository.TeacherRepository teacherRepository;
+
+    /** 本类创建的教师生成工号(teacher_no 与关联账户 username),前后置清理 */
+    private final List<String> createdTeacherNos = new ArrayList<>();
 
     private MockHttpSession adminSession;
 
@@ -108,10 +120,14 @@ class PerformanceAcceptanceTest {
         jdbcTemplate.update("DELETE e FROM enrollment e "
                 + "JOIN student s ON e.student_id = s.id WHERE s.student_no LIKE '9904%'");
         jdbcTemplate.update("DELETE FROM course WHERE course_no LIKE 'LF04P%'");
-        jdbcTemplate.update("DELETE FROM teacher WHERE teacher_no LIKE 'T0110%'");
+        createdTeacherNos.forEach(no -> {
+            jdbcTemplate.update("DELETE FROM teacher WHERE teacher_no = ?", no);
+            jdbcTemplate.update("DELETE FROM user_account WHERE username = ?", no);
+        });
         jdbcTemplate.update("DELETE FROM student WHERE student_no LIKE '9904%'");
-        jdbcTemplate.update("DELETE FROM user_account WHERE username LIKE '9904%' OR username LIKE 'T0110%' OR username = ?",
+        jdbcTemplate.update("DELETE FROM user_account WHERE username LIKE '9904%' OR username = ?",
                 ADMIN_USERNAME);
+        createdTeacherNos.clear();
     }
 
     /**
@@ -222,7 +238,8 @@ class PerformanceAcceptanceTest {
     @Test
     void batchSave100Grades_nfrP04() throws Exception {
         long teacherId = createTeacher("T01103", "性能压测教师丙");
-        MockHttpSession teacherSession = login("T01103", "T01103");
+        String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
+        MockHttpSession teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
         long courseId = createOpenCourse("LF04PC01", 120, teacherId);
         for (int i = 0; i < 100; i++) {
             createStudent("990404" + String.format("%02d", i), "批量学生" + i);
@@ -365,16 +382,23 @@ class PerformanceAcceptanceTest {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         }
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
+        }
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        return Long.parseLong(JsonPath.read(result.getResponse().getContentAsString(), "$.data.id"));
+        long id = Long.parseLong(JsonPath.read(result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于清理
+        createdTeacherNos.add(teacherRepository.findById(id).orElseThrow().getTeacherNo());
+        return id;
     }
 
     private long createCourse(String courseNo, int capacity, long teacherId) throws Exception {

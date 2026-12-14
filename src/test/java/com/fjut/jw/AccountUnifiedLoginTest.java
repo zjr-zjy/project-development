@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * B-10 账户统一登录口径自测(开发规范 A-14):user_account.username 即学号/工号——
- * 学生 12 位学号、教师 T+学院号+流水、管理员 A0000x 式均可创建并登录;
+ * 学生 12 位学号、教师 T+学院号+专业号+入职年份+流水(自动生成)、管理员 A0000x 式均可创建并登录;
  * 一期 admin 种子账户与旧样式学号账户保留可用,新旧口径兼容。
  */
 @SpringBootTest
@@ -40,6 +40,12 @@ class AccountUnifiedLoginTest {
 
     /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
     private String csCollegeId;
+
+    @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
 
         @Autowired
     private MockMvc mockMvc;
@@ -60,7 +66,9 @@ class AccountUnifiedLoginTest {
     private static final String ADMIN_NO = "A00901";
     private static final String LEGACY_STUDENT_NO = "2024999901";
     private static final String TWELVE_DIGIT_NO = "202401039901";
-    private static final String TEACHER_NO = "T01999";
+
+    /** 本类创建的教师生成工号,前后按其精确清理 */
+    private String createdTeacherNo;
 
     private final List<String> createdUsernames = new ArrayList<>();
 
@@ -100,13 +108,16 @@ class AccountUnifiedLoginTest {
                         studentRepository.delete(s);
                     });
         }
-        teacherRepository.findAll().stream()
-                .filter(t -> t.getTeacherNo().equals(TEACHER_NO))
-                .forEach(t -> {
-                    accountRepository.findByRoleAndRefId(Role.TEACHER, t.getId())
-                            .ifPresent(accountRepository::delete);
-                    teacherRepository.delete(t);
-                });
+        if (createdTeacherNo != null) {
+            teacherRepository.findAll().stream()
+                    .filter(t -> t.getTeacherNo().equals(createdTeacherNo))
+                    .forEach(t -> {
+                        accountRepository.findByRoleAndRefId(Role.TEACHER, t.getId())
+                                .ifPresent(accountRepository::delete);
+                        teacherRepository.delete(t);
+                    });
+            createdTeacherNo = null;
+        }
         accountRepository.findByUsername(ADMIN_NO).ifPresent(accountRepository::delete);
     }
 
@@ -169,23 +180,33 @@ class AccountUnifiedLoginTest {
 
     @Test
     void teacherTFormatNo_canLogin() throws Exception {
-        // 教师工号口径:T + 学院号(2) + 流水(3),共 6 位,如 T01001
+        // 教师工号口径:不传工号,后端按 T+学院号(2)+专业号(4)+入职年份(4)+流水(3) 自动生成,共 14 位
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         }
-                mockMvc.perform(post("/api/teachers").session(adminSession)
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
+        }
+                MvcResult result = mockMvc.perform(post("/api/teachers").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"teacherNo\":\"" + TEACHER_NO + "\",\"name\":\"统登教师\",\"gender\":\"男\","
-                                + "\"title\":\"讲师\",\"collegeId\":\"" + csCollegeId + "\",\"qualification\":\"\","
-                                + "\"phone\":\"\",\"email\":\"\"}"))
+                        .content("{\"name\":\"统登教师\",\"gender\":\"男\","
+                                + "\"title\":\"讲师\",\"collegeId\":\"" + csCollegeId + "\","
+                                + "\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\","
+                                + "\"qualification\":\"\",\"phone\":\"\",\"email\":\"\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
-        createdUsernames.add(TEACHER_NO);
-        resetPasswordTo(TEACHER_NO);
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long teacherId = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成,回读生成工号用于登录断言与清理
+        String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
+        createdTeacherNo = teacherNo;
+        createdUsernames.add(teacherNo);
+        resetPasswordTo(teacherNo);
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + TEACHER_NO + "\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"" + teacherNo + "\",\"password\":\"Passw0rd\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

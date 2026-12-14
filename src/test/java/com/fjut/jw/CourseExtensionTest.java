@@ -77,6 +77,9 @@ class CourseExtensionTest {
     @Autowired
     private MajorApi majorApi;
 
+    /** 01 学院首个专业(工号自动生成归属与清理前缀,MajorDto.id 为字符串契约) */
+    private MajorDto csMajor;
+
     private final List<Long> createdCourseIds = new ArrayList<>();
     private final List<String> createdUsernames = new ArrayList<>();
 
@@ -108,17 +111,21 @@ class CourseExtensionTest {
         accountRepository.findByUsername("admin_c10").ifPresent(accountRepository::delete);
     }
 
-    /** 清理固定编号课程、专用学期课程与固定工号教师残留(课程/教师/教师账号三处) */
+    /** 清理固定编号课程、专用学期课程与自动工号教师残留(课程/教师/教师账号三处) */
     private void cleanLeftover() {
         List<String> semesters = List.of(SEMESTER_1, SEMESTER_2);
         courseRepository.findAll().stream()
                 .filter(c -> FIXED_COURSE_NOS.contains(c.getCourseNo())
                         || semesters.contains(c.getSemester()))
                 .forEach(courseRepository::delete);
+        // 教师与联动账户按自动工号前缀(T+01+专业号+2026)清理,防重跑残留
+        String teacherPrefix = "T01" + csMajor().majorNo() + "2026";
         teacherRepository.findAll().stream()
-                .filter(t -> FIXED_TEACHER_NO.equals(t.getTeacherNo()))
+                .filter(t -> t.getTeacherNo().startsWith(teacherPrefix))
                 .forEach(teacherRepository::delete);
-        accountRepository.findByUsername(FIXED_TEACHER_NO).ifPresent(accountRepository::delete);
+        accountRepository.findAll().stream()
+                .filter(a -> a.getUsername().startsWith(teacherPrefix))
+                .forEach(accountRepository::delete);
     }
 
     /** 教学班号生成:同学期同专业跨课程递增(1→2),不同学期重计(1) */
@@ -296,15 +303,25 @@ class CourseExtensionTest {
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":" + college01Id + "}")
+                        .content("{\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":" + college01Id
+                                + ",\"majorId\":\"" + csMajor().id() + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdUsernames.add(teacherNo);
-        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于清理
+        createdUsernames.add(teacherRepository.findById(id).orElseThrow().getTeacherNo());
+        return id;
+    }
+
+    /** 01 学院首个专业懒加载缓存(工号自动生成归属与清理前缀) */
+    private MajorDto csMajor() {
+        if (csMajor == null) {
+            csMajor = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow();
+        }
+        return csMajor;
     }
 
     private void createAccount(String username, String password, Role role) {

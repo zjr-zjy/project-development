@@ -59,7 +59,7 @@ class ScheduleAdminTest {
     private static final String SEMESTER = "2099-2098-1";
     private static final String SEMESTER_NO_CONFIG = "2099-2098-2";
     private static final String SEMESTER_NO_MASTER = "2099-2098-9";
-    /** 01 学院空闲段(B-12 工号规则 T+学院位+流水,种子段为 T01001~T01080) */
+    /** 教师命名标签(工号不传由后端自动生成,参数仅作教师姓名确定性标记) */
     private static final String FIXED_TEACHER_A = "T01106";
     private static final String FIXED_TEACHER_B = "T01107";
 
@@ -94,12 +94,19 @@ class ScheduleAdminTest {
     @Autowired
     private com.fjut.jw.student.CollegeApi collegeApi;
 
+    @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
     private String csCollegeId;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
 
     private final List<String> createdUsernames = new ArrayList<>();
+    private final List<String> createdTeacherNos = new ArrayList<>();
 
     private MockHttpSession adminSession;
     private long courseAId;
@@ -115,6 +122,7 @@ class ScheduleAdminTest {
         semesterConfigRepository.deleteAll();
         cleanLeftover();
         createdUsernames.clear();
+        createdTeacherNos.clear();
         createSemesterMaster(SEMESTER);
         createSemesterMaster(SEMESTER_NO_CONFIG);
         createAccount("admin_c11", "Passw0rd", Role.ADMIN);
@@ -122,6 +130,9 @@ class ScheduleAdminTest {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                     .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        }
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
         }
 
         // 学期配置(默认 10 节)经 C-09 API 创建
@@ -159,13 +170,12 @@ class ScheduleAdminTest {
         semesterRepository.findBySemesterCode(SEMESTER).ifPresent(semesterRepository::delete);
         semesterRepository.findBySemesterCode(SEMESTER_NO_CONFIG).ifPresent(semesterRepository::delete);
         semesterRepository.findBySemesterCode(SEMESTER_NO_MASTER).ifPresent(semesterRepository::delete);
-        // 教师实体与教师账号残留清理(含上次异常中断场景)
+        // 教师实体与教师账号残留清理(按生成工号清理列表回收)
         teacherRepository.findAll().stream()
-                .filter(t -> FIXED_TEACHER_A.equals(t.getTeacherNo())
-                        || FIXED_TEACHER_B.equals(t.getTeacherNo()))
+                .filter(t -> createdTeacherNos.contains(t.getTeacherNo()))
                 .forEach(teacherRepository::delete);
-        accountRepository.findByUsername(FIXED_TEACHER_A).ifPresent(accountRepository::delete);
-        accountRepository.findByUsername(FIXED_TEACHER_B).ifPresent(accountRepository::delete);
+        createdTeacherNos.forEach(no ->
+                accountRepository.findByUsername(no).ifPresent(accountRepository::delete));
         // 种子场地状态还原
         venueRepository.findById("NS01-206").ifPresent(venue -> {
             venue.setStatus("可用");
@@ -440,15 +450,20 @@ class ScheduleAdminTest {
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdUsernames.add(teacherNo);
-        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于清理
+        String generatedNo = teacherRepository.findById(id).orElseThrow().getTeacherNo();
+        createdTeacherNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
+        return id;
     }
 
     private long createCourse(String courseNo, String name, long teacherId, String semester)

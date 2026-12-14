@@ -17,6 +17,7 @@ import com.fjut.jw.shared.internal.model.UserAccount;
 import com.fjut.jw.shared.internal.repository.UserAccountRepository;
 import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.student.CollegeApi;
+import com.fjut.jw.student.MajorApi;
 import com.fjut.jw.student.internal.model.Semester;
 import com.fjut.jw.student.internal.repository.SemesterRepository;
 import com.fjut.jw.teacher.internal.repository.TeacherRepository;
@@ -57,7 +58,6 @@ class ApplicationReviewTest {
 
     private static final String SEMESTER_D = "2098-2097-9";
     private static final long TEST_ID_BASE = 931000L;
-    private static final String TEACHER_NO = "T01191";
     /** 测试学生(2026-12-12 拍板扩展:学生 Y/C/M 申请链路) */
     private static final long STUDENT_ID = 931998L;
     private static final String STUDENT_NO = "99D2025003";
@@ -107,11 +107,19 @@ class ApplicationReviewTest {
     @Autowired
     private CollegeApi collegeApi;
 
+    @Autowired
+    private MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
+
     private MockHttpSession adminSession;
     private MockHttpSession teacherSession;
     private MockHttpSession studentSession;
     private String csCollegeId;
     private long teacherId;
+    /** 自动生成的教师工号(登录/申请归属/清理用) */
+    private String teacherNo;
 
     private final List<Long> courseIds = new ArrayList<>();
     private final List<Long> gradeEnrollmentIds = new ArrayList<>();
@@ -170,20 +178,25 @@ class ApplicationReviewTest {
         csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
 
-        // 教师建档(自动账户,密码=工号),教师登录提交申请
+        // 教师建档(自动账户,密码=工号),教师登录提交申请(不传工号,后端自动生成)
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
+        }
         MvcResult created = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + TEACHER_NO + "\",\"name\":\"D11申请教师\""
-                                + ",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"D11申请教师\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
         teacherId = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 created.getResponse().getContentAsString(), "$.data.id"));
-        usernames.add(TEACHER_NO);
-        teacherSession = login(TEACHER_NO, TEACHER_NO);
+        // 回读自动生成工号(登录与清理用)
+        teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
+        usernames.add(teacherNo);
+        teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
     }
 
     @AfterEach
@@ -200,7 +213,7 @@ class ApplicationReviewTest {
         jdbcTemplate.update("DELETE FROM semester_config WHERE semester_code = ?", SEMESTER_D);
         semesterRepository.findBySemesterCode(SEMESTER_D).ifPresent(semesterRepository::delete);
         teacherRepository.findAll().stream()
-                .filter(t -> TEACHER_NO.equals(t.getTeacherNo()))
+                .filter(t -> teacherNo.equals(t.getTeacherNo()))
                 .forEach(teacherRepository::delete);
         usernames.forEach(username ->
                 accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
@@ -494,7 +507,7 @@ class ApplicationReviewTest {
         Application application = new Application();
         application.setAppId("SQ" + type + "990101001");
         application.setType(type);
-        application.setApplicantId(TEACHER_NO);
+        application.setApplicantId(teacherNo);
         application.setPayload(payload);
         return application;
     }
