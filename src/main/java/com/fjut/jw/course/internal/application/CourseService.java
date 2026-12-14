@@ -309,6 +309,25 @@ public class CourseService {
     }
 
     /**
+     * 批量查课程基本信息(二期验收走查加固,角色 D 学分上限校验):不存在的 id 静默跳过
+     * (选课记录与课程无外键约束,理论可短暂不一致,不因脏 id 阻断选课);教师姓名逐课补齐,
+     * 调用方课程集为学生已选规模,不引入批量教师接口的额外契约。
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<CourseBasicDto> listBasics(java.util.Collection<Long> courseIds) {
+        if (courseIds == null || courseIds.isEmpty()) {
+            return java.util.List.of();
+        }
+        java.util.List<CourseBasicDto> result = new java.util.ArrayList<>();
+        for (Course course : repository.findAllById(courseIds)) {
+            TeacherBasicDto teacher = teacherApi.getBasic(course.getTeacherId());
+            result.add(new CourseBasicDto(course.getId(), course.getCourseNo(), course.getName(),
+                    course.getCredits(), course.getSemester(), course.getTeacherId(), teacher.name()));
+        }
+        return result;
+    }
+
+    /**
      * 按任课教师查询课程(E-16 走查拍板):teacherId 必填,semester 可选精确过滤,
      * 按课程 id 升序;供角色 E 班级统计的教师所带班级下拉组合。
      */

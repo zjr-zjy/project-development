@@ -20,6 +20,27 @@ export function listMyEnrollments(params) {
   return request.get('/enrollments/my', { params })
 }
 
+/**
+ * 循环取全部分页"我的选课"(二期验收走查加固):可选课程页计算已选学分合计用,
+ * 避免固定 size 截断导致额度判断不准。semester 可选,缺省由后端取当前学期。
+ */
+export async function listAllMyEnrollments(semester) {
+  const collected = []
+  let page = 1
+  let total = 0
+  do {
+    const params = { page, size: 100 }
+    if (semester) {
+      params.semester = semester
+    }
+    const data = await listMyEnrollments(params)
+    total = data.total || 0
+    collected.push(...(data.items || []))
+    page += 1
+  } while (collected.length < total && page <= 50)
+  return collected
+}
+
 export function listCourseRoster(courseId, params) {
   return request.get(`/enrollments/course/${courseId}`, { params })
 }

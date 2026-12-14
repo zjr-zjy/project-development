@@ -19,10 +19,13 @@ public class CourseApiImpl implements CourseApi {
 
     private final CourseService courseService;
     private final SeatService seatService;
+    private final ScheduleQueryService scheduleQueryService;
 
-    public CourseApiImpl(CourseService courseService, SeatService seatService) {
+    public CourseApiImpl(CourseService courseService, SeatService seatService,
+                         ScheduleQueryService scheduleQueryService) {
         this.courseService = courseService;
         this.seatService = seatService;
+        this.scheduleQueryService = scheduleQueryService;
     }
 
     @Override
@@ -59,5 +62,25 @@ public class CourseApiImpl implements CourseApi {
     @Transactional(readOnly = true)
     public java.util.List<CourseBasicDto> listByTeacher(Long teacherId, String semester) {
         return courseService.listByTeacher(teacherId, semester);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<CourseBasicDto> listBasics(java.util.Collection<Long> courseIds) {
+        return courseService.listBasics(courseIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<com.fjut.jw.course.CourseScheduleSlotDto> listScheduleSlots(
+            java.util.Collection<Long> courseIds) {
+        return scheduleQueryService.listSlotsByCourseIds(courseIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<com.fjut.jw.course.CourseScheduleSlotDto> listVenueSlots(
+            String semester, java.util.Collection<String> venueIds) {
+        return scheduleQueryService.listSlotsBySemesterAndVenues(semester, venueIds);
     }
 }
