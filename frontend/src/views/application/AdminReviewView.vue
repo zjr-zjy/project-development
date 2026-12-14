@@ -49,7 +49,7 @@
         <a-descriptions-item label="状态">{{ statusLabel(detailRecord.status) }}</a-descriptions-item>
         <a-descriptions-item v-if="detailRecord.rejectReason" label="驳回原因">{{ detailRecord.rejectReason }}</a-descriptions-item>
         <a-descriptions-item label="申请内容">
-          <pre class="payload-pre">{{ prettyPayload(detailRecord.payload) }}</pre>
+          <span class="payload-text">{{ formatApplicationContent(detailRecord.type, detailRecord.payload) }}</span>
         </a-descriptions-item>
       </a-descriptions>
     </a-modal>
@@ -60,7 +60,7 @@
         <a-descriptions-item label="申请号">{{ reviewRecord.appId }}</a-descriptions-item>
         <a-descriptions-item label="类型">{{ typeLabel(reviewRecord.type) }}</a-descriptions-item>
         <a-descriptions-item label="申请内容">
-          <pre class="payload-pre">{{ prettyPayload(reviewRecord.payload) }}</pre>
+          <span class="payload-text">{{ formatApplicationContent(reviewRecord.type, reviewRecord.payload) }}</span>
         </a-descriptions-item>
       </a-descriptions>
       <a-alert
@@ -100,6 +100,7 @@ import {
   listAttachments,
   attachmentDownloadUrl,
 } from '../../api/application'
+import { formatApplicationContent } from '../../utils/applicationPayload'
 
 const TYPE_LABELS = { X: '新开课', T: '调停课', Y: '场地预约', C: '场地撤销', R: '成绩返回', M: '信息修改' }
 const STATUS_LABELS = { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回', WITHDRAWN: '已撤回' }
@@ -119,9 +120,6 @@ function typeLabel(t) { return TYPE_LABELS[t] || t }
 function statusLabel(s) { return STATUS_LABELS[s] || s }
 function statusColor(s) { return STATUS_COLORS[s] || 'default' }
 function formatTime(v) { return v ? String(v).replace('T', ' ').slice(0, 19) : '-' }
-function prettyPayload(payload) {
-  try { return JSON.stringify(JSON.parse(payload), null, 2) } catch { return payload }
-}
 
 const columns = [
   { title: '申请号', dataIndex: 'appId', key: 'appId', width: 160 },
@@ -213,11 +211,8 @@ onMounted(loadAll)
 </script>
 
 <style scoped>
-.payload-pre {
-  margin: 0;
-  max-height: 260px;
-  overflow: auto;
-  font-size: 12px;
+.payload-text {
+  line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-all;
 }

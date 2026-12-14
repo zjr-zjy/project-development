@@ -181,7 +181,7 @@
         <a-descriptions-item v-if="detailRecord.rejectReason" label="驳回原因">{{ detailRecord.rejectReason }}</a-descriptions-item>
         <a-descriptions-item v-if="detailRecord.reviewerId" label="审核人">{{ detailRecord.reviewerId }}({{ formatTime(detailRecord.reviewTime) }})</a-descriptions-item>
         <a-descriptions-item label="申请内容">
-          <pre class="payload-pre">{{ prettyPayload(detailRecord.payload) }}</pre>
+          <span class="payload-text">{{ formatApplicationContent(detailRecord.type, detailRecord.payload) }}</span>
         </a-descriptions-item>
       </a-descriptions>
     </a-modal>
@@ -222,6 +222,7 @@ import {
   attachmentDownloadUrl,
 } from '../../api/application'
 import { useUserStore } from '../../stores/user'
+import { formatApplicationContent } from '../../utils/applicationPayload'
 
 const userStore = useUserStore()
 // 2026-12-12 管理员拍板:学生可发起 Y 场地预约/C 场地撤销/M 个人信息修改(仅联系方式),教师全部六类
@@ -273,9 +274,6 @@ function typeLabel(t) { return TYPE_LABELS[t] || t }
 function statusLabel(s) { return STATUS_LABELS[s] || s }
 function statusColor(s) { return STATUS_COLORS[s] || 'default' }
 function formatTime(v) { return v ? String(v).replace('T', ' ').slice(0, 19) : '-' }
-function prettyPayload(payload) {
-  try { return JSON.stringify(JSON.parse(payload), null, 2) } catch { return payload }
-}
 
 const activeTab = ref('submit')
 const submitting = ref(false)
@@ -472,11 +470,8 @@ onMounted(loadMine)
 </script>
 
 <style scoped>
-.payload-pre {
-  margin: 0;
-  max-height: 260px;
-  overflow: auto;
-  font-size: 12px;
+.payload-text {
+  line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-all;
 }
