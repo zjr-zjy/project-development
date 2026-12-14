@@ -79,6 +79,18 @@ public class ApplicationController {
     }
 
     /**
+     * 撤回申请(申请中心,六类申请通用):仅申请人本人、仅待审核可撤;
+     * 不存在/非本人 7007,已通过/已驳回/已撤回 7003。
+     * 前端 ApplicationCenterView 的“撤回”按钮调用此接口。
+     */
+    @PostMapping("/{appId}/withdraw")
+    public ApiResponse<ApplicationSubmittedDto> withdraw(@PathVariable String appId) {
+        Application application = applicationService.withdrawCurrent(appId);
+        return ApiResponse.ok(new ApplicationSubmittedDto(
+                application.getAppId(), application.getType(), application.getStatus()));
+    }
+
+    /**
      * 我的场地占用(走查补齐):本人 Y 类申请产生的 ACTIVE 占用,供 C 类撤销下拉选择,
      * 替代原先无处查询只能手填 bookingId 的缺口;教师/学生可查,管理员 1005。
      */
