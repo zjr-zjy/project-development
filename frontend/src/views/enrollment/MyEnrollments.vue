@@ -19,12 +19,12 @@ const pagination = reactive({
 })
 
 const columns = [
-  { title: '课程编号', dataIndex: 'courseNo', key: 'courseNo', width: 110 },
+  { title: '课程编号', dataIndex: 'courseNo', key: 'courseNo', width: 130 },
   { title: '课程名称', dataIndex: 'name', key: 'name' },
   { title: '学分', dataIndex: 'credits', key: 'credits', width: 70 },
   { title: '任课教师', dataIndex: 'teacherName', key: 'teacherName', width: 110 },
   { title: '学期', dataIndex: 'semester', key: 'semester', width: 120 },
-  { title: '选课时间', dataIndex: 'enrollTime', key: 'enrollTime', width: 170 },
+  { title: '选课时间', dataIndex: 'enrollTime', key: 'enrollTime', width: 180 },
   { title: '操作', key: 'action', width: 90 },
 ]
 

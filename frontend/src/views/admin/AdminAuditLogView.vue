@@ -41,10 +41,10 @@ const columns = [
   { title: '动作', key: 'action', width: 220 },
   { title: '对象', key: 'objectType', width: 140 },
   { title: '结果', key: 'result', width: 100 },
-  { title: '操作人', dataIndex: 'operatorId', width: 90 },
-  { title: 'IP', dataIndex: 'ip', width: 130 },
+  { title: '操作人', dataIndex: 'operatorId', width: 150 },
+  { title: 'IP', dataIndex: 'ip', width: 160 },
   { title: '明细', key: 'detail', ellipsis: true },
-  { title: '操作时间', key: 'operatedAt', width: 170 },
+  { title: '操作时间', key: 'operatedAt', width: 180 },
 ]
 
 // @Audited 埋点动作代码 → 中文简洁描述(2026-12-12 拍板);未登记代码兜底显示原码

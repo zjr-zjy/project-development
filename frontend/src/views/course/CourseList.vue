@@ -34,7 +34,7 @@ const pagination = reactive({
 })
 
 const columns = [
-  { title: '编号', dataIndex: 'courseNo', key: 'courseNo', width: 100 },
+  { title: '编号', dataIndex: 'courseNo', key: 'courseNo', width: 130 },
   { title: '课程名称', dataIndex: 'name', key: 'name', width: 180 },
   { title: '学分', dataIndex: 'credits', key: 'credits', width: 70 },
   { title: '学时', dataIndex: 'hours', key: 'hours', width: 70 },

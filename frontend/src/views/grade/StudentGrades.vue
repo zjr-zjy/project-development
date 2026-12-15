@@ -25,8 +25,8 @@ const STATUS_COLORS = {
 }
 
 const columns = [
-  { title: '学期', dataIndex: 'semester', width: 110 },
-  { title: '课程编号', dataIndex: 'courseNo', width: 110 },
+  { title: '学期', dataIndex: 'semester', width: 130 },
+  { title: '课程编号', dataIndex: 'courseNo', width: 130 },
   { title: '课程名称', dataIndex: 'courseName' },
   { title: '学分', dataIndex: 'credits', width: 70 },
   { title: '作业', dataIndex: 'homeworkScore', width: 70 },

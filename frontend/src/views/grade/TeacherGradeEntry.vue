@@ -55,7 +55,7 @@ const STATUS_OPTIONS = [
 ]
 
 const columns = [
-  { title: '学号', dataIndex: 'studentNo', width: 120 },
+  { title: '学号', dataIndex: 'studentNo', width: 150 },
   { title: '姓名', dataIndex: 'studentName', width: 90 },
   { title: '班级', dataIndex: 'className', width: 100 },
   { title: '作业', key: 'homeworkScore', width: 100 },

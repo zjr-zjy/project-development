@@ -27,10 +27,10 @@ const pagination = reactive({
 })
 
 const columns = [
-  { title: '学号', dataIndex: 'studentNo', key: 'studentNo', width: 140 },
+  { title: '学号', dataIndex: 'studentNo', key: 'studentNo', width: 150 },
   { title: '姓名', dataIndex: 'studentName', key: 'studentName', width: 120 },
   { title: '班级', dataIndex: 'className', key: 'className' },
-  { title: '选课时间', dataIndex: 'enrollTime', key: 'enrollTime', width: 170 },
+  { title: '选课时间', dataIndex: 'enrollTime', key: 'enrollTime', width: 180 },
 ]
 
 watch(() => props.courseId, () => {
