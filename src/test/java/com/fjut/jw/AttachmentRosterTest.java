@@ -119,16 +119,16 @@ class AttachmentRosterTest {
 
         createAccount("admin_d12", Role.ADMIN);
         createAccount("student_d12", Role.STUDENT, 999999L);
-        adminSession = login("admin_d12", "Passw0rd");
-        studentSession = login("student_d12", "Passw0rd");
+        adminSession = login("admin_d12", "12345678a");
+        studentSession = login("student_d12", "12345678a");
 
         teacherId = createTeacher("D12附件教师");
         otherTeacherId = createTeacher("D12他人教师");
         String teacherNo = teacherNoOf(teacherId);
         String otherTeacherNo = teacherNoOf(otherTeacherId);
-        // 关联账户初始密码为工号后 6 位
-        teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
-        otherSession = login(otherTeacherNo, otherTeacherNo.substring(Math.max(0, otherTeacherNo.length() - 6)));
+        // 关联账户初始密码为 12345678a
+        teacherSession = login(teacherNo, "12345678a");
+        otherSession = login(otherTeacherNo, "12345678a");
 
         ownCourseId = createCourse("GE9305", teacherId);
         otherCourseId = createCourse("GE9306", otherTeacherId);
@@ -398,7 +398,7 @@ class AttachmentRosterTest {
         accountRepository.findByUsername(username).ifPresent(accountRepository::delete);
         UserAccount account = new UserAccount();
         account.setUsername(username);
-        account.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        account.setPasswordHash(passwordEncoder.encode("12345678a"));
         account.setRole(role);
         account.setRefId(refId);
         account.setStatus(1);

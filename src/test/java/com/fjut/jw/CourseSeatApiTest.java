@@ -112,7 +112,7 @@ class CourseSeatApiTest {
 
     @Test
     void getForEnrollment_contractFields() {
-        long teacherId = saveTeacher("T01012099011", "名额王老师");
+        long teacherId = saveTeacher("T0101032099011", "名额王老师");
         long courseId = saveCourse("CS707", 30, "开放选课", teacherId, "必修", "2026-2027-1");
         courseApi.reserveSeat(courseId);
 
@@ -129,7 +129,7 @@ class CourseSeatApiTest {
 
     @Test
     void listOpenCourses_onlyOpenWithFilters() {
-        long teacherId = saveTeacher("T2026702", "名额刘老师");
+        long teacherId = saveTeacher("T0201032099001", "名额刘老师");
         long openMatchId = saveCourse("CS708", 30, "开放选课", teacherId, "选修", "2026-2027-2");
         long closedId = saveCourse("CS709", 30, "已截止", teacherId, "选修", "2026-2027-2");
         long otherNameId = saveCourse("CS710", "其他课程", 30, "开放选课", teacherId, "选修", "2026-2027-2");
@@ -165,7 +165,7 @@ class CourseSeatApiTest {
 
     @Test
     void getBasic_contractFields() {
-        long teacherId = saveTeacher("T2026703", "名额陈老师");
+        long teacherId = saveTeacher("T0201032099002", "名额陈老师");
         long courseId = saveCourse("CS712", 30, "开放选课", teacherId, "必修", "2026-2027-1");
 
         CourseBasicDto dto = courseApi.getBasic(courseId);

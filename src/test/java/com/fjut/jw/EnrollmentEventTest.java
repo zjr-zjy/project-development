@@ -122,8 +122,8 @@ class EnrollmentEventTest {
         createdTeacherNos.clear();
         createdStudentNos.clear();
         createdUsernames.clear();
-        createAccount("admin_d06", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_d06", "Passw0rd");
+        createAccount("admin_d06", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_d06", "12345678a");
     }
 
     @AfterEach
@@ -345,7 +345,7 @@ class EnrollmentEventTest {
         String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
         createdStudentNos.add(generatedNo);
         createdUsernames.add(generatedNo);
-        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+        return login(generatedNo, "12345678a");
     }
 
     private void createAccount(String username, String password, Role role, Integer status) {

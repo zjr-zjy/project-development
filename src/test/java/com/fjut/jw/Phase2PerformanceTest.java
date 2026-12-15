@@ -36,13 +36,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * LE-07 二期性能验收(角色 E):在 B-11 演示种子规模(jw_dev 12598 学生/200 教师/12803 账户)
+ * LE-07 二期性能验收(角色 E):在 B-11 演示种子规模(jw_dev 12600 学生/200 教师/12805 账户)
  * 下计量二期核心查询接口的 P95 响应时间,走 MockMvc 真实 HTTP 层(过滤器链+事务)。
  * 口径承接《需求分析报告》表 6-1/8-2(LE-04 同源):95% 查询 ≤ 2s、1 万行级分页单页 ≤ 1s。
  * 计量场景:①学生三视角课表(35 人班级 2 门选课背景) ②班级课表(选课并集去重)
  * ③教师课表 ④空教室查询(638 场地全集减占用) ⑤点名册(D-12,种子班级 35 人名册)
  * ⑥种子规模学生分页(12598 行库表,单页 50)。
- * 隔离段:学期 2099-2095-1/课程 LE7Pxx/管理员 admin_le07;复用种子教师 T01001/T01002 与
+ * 隔离段:学期 2099-2095-1/课程 LE7Pxx/管理员 admin_le07;复用种子教师 T0101012020001/T0101012020002 与
  * 种子班级 0101-2022-1(查库定位主键,清理只删测试课程/排课/选课,不动种子主数据)。
  * 依赖:jw_dev 已执行 SeedDataRunner(幂等,缺失时本测试 BeforeEach 跳过种子断言并提示)。
  */
@@ -52,8 +52,8 @@ class Phase2PerformanceTest {
 
     private static final String SEMESTER = "2099-2095-1";
     private static final String CLASS_NAME = "0101-2022-1";
-    private static final String TEACHER_A_NO = "T01001";
-    private static final String TEACHER_B_NO = "T01002";
+    private static final String TEACHER_A_NO = "T0101012020001";
+    private static final String TEACHER_B_NO = "T0101012020002";
     private static final String COURSE_A_NO = "LE7P01";
     private static final String COURSE_B_NO = "LE7P02";
     private static final String VENUE_MAIN = "GJ01-302";
@@ -99,8 +99,8 @@ class Phase2PerformanceTest {
     void setUp() throws Exception {
         cleanLeftover();
         createSemesterMaster();
-        createAccount(ADMIN_USERNAME, "Passw0rd", Role.ADMIN, null);
-        adminSession = login(ADMIN_USERNAME, "Passw0rd");
+        createAccount(ADMIN_USERNAME, "12345678a", Role.ADMIN, null);
+        adminSession = login(ADMIN_USERNAME, "12345678a");
         mockMvc.perform(post("/api/semester-configs").session(adminSession)
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
                         .content("{\"semesterCode\":\"" + SEMESTER + "\"}")
@@ -111,7 +111,9 @@ class Phase2PerformanceTest {
         Integer teacherCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM teacher WHERE teacher_no LIKE 'T0%'", Integer.class);
         Integer studentCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM student WHERE student_no LIKE '2022%'", Integer.class);
+                // 14 位新格式学号:入学年份位于第 8~11 位(S+学院号2+专业号4+年份4+流水3)
+                "SELECT COUNT(*) FROM student WHERE student_no LIKE 'S%' AND SUBSTRING(student_no, 8, 4) = '2022'",
+                Integer.class);
         assertThat(teacherCount).as("B-11 种子教师缺失,请以 dev profile + jw.seed.enabled=true 启动一次")
                 .isGreaterThanOrEqualTo(200);
         assertThat(studentCount).as("B-11 种子学生缺失,请以 dev profile + jw.seed.enabled=true 启动一次")
@@ -147,8 +149,8 @@ class Phase2PerformanceTest {
             enroll(sid, createdCourseIds.get(1));
         }
 
-        teacherASession = login(TEACHER_A_NO, "Passw0rd");
-        studentSession = login(seedStudentNo, "Passw0rd");
+        teacherASession = login(TEACHER_A_NO, "12345678a");
+        studentSession = login(seedStudentNo, "12345678a");
     }
 
     @AfterEach

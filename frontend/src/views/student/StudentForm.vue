@@ -164,7 +164,7 @@ async function submit() {
     } else {
       // 学号不提交,由后端按 学院号+专业号+入学年份+流水 自动生成(与教师工号同构)
       await createStudent({ ...payload, collegeNo: form.collegeNo, majorNo: form.majorNo })
-      message.success('学生已创建,学号已自动生成,登录账户同步创建(初始密码为学号后6位)')
+      message.success('学生已创建,学号已自动生成,登录账户同步创建(初始密码为 12345678a)')
     }
     emit('saved')
   } catch {
@@ -221,7 +221,7 @@ async function submit() {
       </a-form-item>
       <a-form-item v-if="!isEdit">
         <a-alert type="info" show-icon
-          message="创建成功后系统将同步创建登录账户:用户名为学号,初始密码为学号后 6 位,请提醒学生尽快修改。" />
+          message="创建成功后系统将同步创建登录账户:用户名为学号,初始密码为 12345678a,请提醒学生尽快修改。" />
       </a-form-item>
     </a-form>
     <div class="drawer-footer">

@@ -100,12 +100,12 @@ class ApplicationQueryTest {
                 "INSERT INTO student (id, student_no, name, gender, class_name, major, grade_year, status, enroll_date)"
                         + " VALUES (999998, 'S0101032099912', 'D13学生', '男', '计算机2401', '计算机科学与技术',"
                         + " 2025, '在读', '2025-09-01')");
-        adminSession = login("admin_d13", "Passw0rd");
-        studentSession = login("student_d13", "Passw0rd");
+        adminSession = login("admin_d13", "12345678a");
+        studentSession = login("student_d13", "12345678a");
 
         String teacherNo = createTeacher("D13查询教师");
-        // 关联账户初始密码为工号后 6 位
-        teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
+        // 关联账户初始密码为 12345678a
+        teacherSession = login(teacherNo, "12345678a");
     }
 
     @AfterEach
@@ -266,7 +266,7 @@ class ApplicationQueryTest {
         Application application = new Application();
         application.setAppId(appId);
         application.setType("M");
-        application.setApplicantId("T09999");
+        application.setApplicantId("T0101032099999");
         application.setPayload("{\"fields\":[{\"field\":\"phone\",\"newValue\":\"13899990009\"}],\"reason\":\"他人申请\"}");
         return application;
     }
@@ -335,7 +335,7 @@ class ApplicationQueryTest {
         accountRepository.findByUsername(username).ifPresent(accountRepository::delete);
         UserAccount account = new UserAccount();
         account.setUsername(username);
-        account.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        account.setPasswordHash(passwordEncoder.encode("12345678a"));
         account.setRole(role);
         account.setRefId(refId);
         account.setStatus(1);

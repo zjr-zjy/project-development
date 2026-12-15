@@ -50,7 +50,7 @@ class AuditAspectTest {
     @BeforeEach
     void setUp() {
         createdUsernames.clear();
-        createAccount("adm_a07_owner", "Passw0rd", Role.ADMIN, 1);
+        createAccount("adm_a07_owner", "12345678a", Role.ADMIN, 1);
     }
 
     @AfterEach
@@ -81,13 +81,13 @@ class AuditAspectTest {
 
     @Test
     void accountActions_areAuditedWithOperatorAndObject() throws Exception {
-        MockHttpSession admin = login("adm_a07_owner", "Passw0rd");
+        MockHttpSession admin = login("adm_a07_owner", "12345678a");
         Long adminId = accountRepository.findByUsername("adm_a07_owner").orElseThrow().getId();
 
         // 创建账户 -> ACCOUNT_CREATE
         mockMvc.perform(post("/api/admin/users").session(admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"adm_a07_new\",\"password\":\"NewPassw0rd\",\"role\":\"ADMIN\"}")
+                        .content("{\"username\":\"adm_a07_new\",\"password\":\"New12345678a\",\"role\":\"ADMIN\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk());
         createdUsernames.add("adm_a07_new");
@@ -103,7 +103,7 @@ class AuditAspectTest {
         // 重置密码 -> PASSWORD_RESET
         mockMvc.perform(post("/api/admin/users/" + newId + "/reset-password").session(admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"newPassword\":\"ResetPassw0rd\"}")
+                        .content("{\"newPassword\":\"Reset12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk());
 
@@ -127,11 +127,11 @@ class AuditAspectTest {
 
     @Test
     void failedAccountAction_isAuditedAsFail() throws Exception {
-        MockHttpSession admin = login("adm_a07_owner", "Passw0rd");
+        MockHttpSession admin = login("adm_a07_owner", "12345678a");
         // 角色不是 ADMIN,业务失败 -> 切面记 FAIL
         mockMvc.perform(post("/api/admin/users").session(admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"tea_a07_fail\",\"password\":\"NewPassw0rd\",\"role\":\"TEACHER\"}")
+                        .content("{\"username\":\"tea_a07_fail\",\"password\":\"New12345678a\",\"role\":\"TEACHER\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk());
 

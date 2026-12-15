@@ -114,8 +114,8 @@ class CalendarQueryTest {
         createdEnrollmentIds.clear();
         createdUsernames.clear();
         createSemesterMaster(SEMESTER);
-        createAccount("admin_c13", "Passw0rd", Role.ADMIN, null);
-        adminSession = login("admin_c13", "Passw0rd");
+        createAccount("admin_c13", "12345678a", Role.ADMIN, null);
+        adminSession = login("admin_c13", "12345678a");
 
         mockMvc.perform(post("/api/semester-configs").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -133,9 +133,9 @@ class CalendarQueryTest {
         teacherANo = teacherRepository.findById(teacherAId).orElseThrow().getTeacherNo();
         courseAId = createCourse("CS331", "日历课程A", teacherAId);
         studentAId = createStudent(STU_A_NO, "日历小张");
-        studentSession = login(STU_A_NO, "Passw0rd");
-        // 关联账户初始密码为工号后 6 位
-        teacherSession = login(teacherANo, teacherANo.substring(Math.max(0, teacherANo.length() - 6)));
+        studentSession = login(STU_A_NO, "12345678a");
+        // 关联账户初始密码为 12345678a
+        teacherSession = login(teacherANo, "12345678a");
     }
 
     @AfterEach
@@ -382,7 +382,7 @@ class CalendarQueryTest {
         student.setStatus("在读");
         student.setEnrollDate(LocalDate.of(2099, 9, 1));
         Long id = studentRepository.save(student).getId();
-        createAccount(studentNo, "Passw0rd", Role.STUDENT, id);
+        createAccount(studentNo, "12345678a", Role.STUDENT, id);
         return id;
     }
 

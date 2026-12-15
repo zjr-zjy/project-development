@@ -81,8 +81,8 @@ class CourseAdminTest {
         createdCourseIds.clear();
         createdTeacherNos.clear();
         createdUsernames.clear();
-        createAccount("admin_c02", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_c02", "Passw0rd");
+        createAccount("admin_c02", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_c02", "12345678a");
     }
 
     private void cleanLeftoverCourses() {
@@ -257,8 +257,8 @@ class CourseAdminTest {
 
     @Test
     void studentRole_forbiddenOnCourseAdmin() throws Exception {
-        createAccount("stu_c02", "Passw0rd", Role.STUDENT, 1);
-        MockHttpSession session = login("stu_c02", "Passw0rd");
+        createAccount("stu_c02", "12345678a", Role.STUDENT, 1);
+        MockHttpSession session = login("stu_c02", "12345678a");
         mockMvc.perform(get("/api/courses")
                         .session(session)
                         .param("page", "1")

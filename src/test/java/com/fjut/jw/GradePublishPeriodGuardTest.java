@@ -78,11 +78,11 @@ class GradePublishPeriodGuardTest {
         courseIds.clear();
         teacherNos.clear();
         usernames.clear();
-        createAccount("admin_e05g", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_e05g", "Passw0rd");
+        createAccount("admin_e05g", "12345678a", Role.ADMIN);
+        adminSession = login("admin_e05g", "12345678a");
         long teacherId = createTeacher("守护赵老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
-        teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
+        teacherSession = login(generatedNo, "12345678a");
         courseId = createCourse("GE9103", teacherId);
     }
 

@@ -36,7 +36,7 @@ import java.util.Set;
  * 学生批量导入(FR-STU-04,B-04;B-10 模板扩展):支持 XLSX 与 CSV,≤10MB、≤2000 行。
  * 流程:先全量校验(文件类型/表头/列数/必填/格式/文件内与库内学号唯一/学院号与专业号编号),
  * 任何错误返回完整行级清单且不写入;全部通过后在单事务中批量写入并逐个创建账户,任何一步失败整体回滚(异常带学号定位)。
- * B-10 起学号按 12 位统一口径校验,新增学院号/专业号列按编号校验并强制落 college_id/major_id 关联。
+ * B-10 起学号按统一编号口径校验(14 位:S+学院号2位+专业号4位+入学年份4位+流水3位),新增学院号/专业号列按编号校验并强制落 college_id/major_id 关联。
  * 公式注入防护口径:XLSX 经 DataFormatter 按显示文本读取不解析公式;CSV 为纯文本原样入库;
  * 实际风险场景在"导出 CSV 后用 Excel 打开",由导出实现方在写 CSV 时对危险前缀转义(见 sanitize Javadoc)。
  */
@@ -117,7 +117,7 @@ public class StudentImportService {
                 header.createCell(i).setCellValue(HEADERS[i]);
             }
             Row example = sheet.createRow(1);
-            String[] exampleCells = {"202401031001", "张示例", "男", "网工2401", "网络工程", "01", "0103", "2024",
+            String[] exampleCells = {"S0101032024001", "张示例", "男", "网工2401", "网络工程", "01", "0103", "2024",
                     "13800000000", "example@school.edu", "2024-09-01"};
             for (int i = 0; i < exampleCells.length; i++) {
                 example.createCell(i).setCellValue(exampleCells[i]);
@@ -311,7 +311,7 @@ public class StudentImportService {
 
     /**
      * 行级校验:必填、格式、文件内与库内学号唯一、学院号/专业号编号;错误按行号+列名收集。
-     * B-10 口径:学号 12 位纯数字且第 5~8 位为专业号;学院号/专业号必填且须存在于主数据,
+     * 统一编号口径:学号 14 位(S+学院号2位+专业号4位+入学年份4位+流水3位)且第 4~7 位为专业号;学院号/专业号必填且须存在于主数据,
      * 两编号须相互匹配,专业文本须与专业号对应名称一致;全部通过后强制落关联。
      * 数据行列数不足 11 列时(KeLong 审查 S1 口径延续)仅报结构性错误,不再按列索引取值,避免越界 500。
      */
@@ -337,9 +337,9 @@ public class StudentImportService {
             errors.add(new ImportErrorDto(excelRow, "学号", "学号不能为空"));
         } else if (studentNo.length() > 20) {
             errors.add(new ImportErrorDto(excelRow, "学号", "学号长度不能超过20"));
-        } else if (!studentNo.matches("\\d{12}")) {
-            // B-10 统一学号口径:12 位 = 入学年份(4)+专业号(4)+班次(1)+班内序号(3)
-            errors.add(new ImportErrorDto(excelRow, "学号", "学号应为12位数字(入学年份+专业号+班次+班内序号)"));
+        } else if (!studentNo.matches("S\\d{13}")) {
+            // 统一学号口径:14 位 = S+学院号(2)+专业号(4)+入学年份(4)+流水(3)
+            errors.add(new ImportErrorDto(excelRow, "学号", "学号应为14位(S+学院号2位+专业号4位+入学年份4位+流水3位)"));
         } else if (!seenNos.add(studentNo)) {
             errors.add(new ImportErrorDto(excelRow, "学号", "文件内学号重复"));
         } else if (repository.existsByStudentNo(studentNo)) {
@@ -386,8 +386,8 @@ public class StudentImportService {
         if (majorRef != null && !major.isBlank() && !majorRef.getName().equals(major)) {
             errors.add(new ImportErrorDto(excelRow, "专业", "专业与专业号不一致,应为[" + majorRef.getName() + "]"));
         }
-        if (studentNo.matches("\\d{12}") && majorRef != null && !studentNo.substring(4, 8).equals(majorNo)) {
-            errors.add(new ImportErrorDto(excelRow, "学号", "学号第5~8位应与专业号一致"));
+        if (studentNo.matches("S\\d{13}") && majorRef != null && !studentNo.substring(3, 7).equals(majorNo)) {
+            errors.add(new ImportErrorDto(excelRow, "学号", "学号第4~7位应与专业号一致"));
         }
         int year = 0;
         try {

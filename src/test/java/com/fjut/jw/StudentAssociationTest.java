@@ -85,10 +85,10 @@ class StudentAssociationTest {
     /** 本测试固定使用的学号(显式学号契约用例与直插行,前后清理,避免共享库残留影响重跑);
      *  直插行采用新格式 S+01+0103+2099+流水(流水 906~909 为本类专用,避免跨类冲突) */
     private static final String[] FIXED_STUDENT_NOS = {
-            "202401039002", "202401039903",
+            "S0101032024902", "S0101032024903",
             "S0101032099906", "S0101032099907", "S0101032099908", "S0101032099909"
     };
-    private static final String FIXED_TEACHER_NO = "T018881";
+    private static final String FIXED_TEACHER_NO = "T0101032099003";
 
     private final List<String> createdUsernames = new ArrayList<>();
     /** API 造数自动生成的学号(前后清理) */
@@ -197,7 +197,7 @@ class StudentAssociationTest {
         // 专业号不存在 2015
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错专号\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
+                        .content("{\"studentNo\":\"S0101032024903\",\"name\":\"错专号\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"01\",\"majorNo\":\"9999\"}"))
@@ -206,7 +206,7 @@ class StudentAssociationTest {
         // 学院号不存在 2016
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错院号\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
+                        .content("{\"studentNo\":\"S0101032024903\",\"name\":\"错院号\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"88\",\"majorNo\":\"0103\"}"))
@@ -215,7 +215,7 @@ class StudentAssociationTest {
         // 学院号与专业号不匹配 2017
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错归口\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
+                        .content("{\"studentNo\":\"S0101032024903\",\"name\":\"错归口\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"02\",\"majorNo\":\"0103\"}"))
@@ -224,14 +224,14 @@ class StudentAssociationTest {
         // 专业文本与专业号不一致 9000
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039903\",\"name\":\"错文本\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
+                        .content("{\"studentNo\":\"S0101032024903\",\"name\":\"错文本\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"经济学\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"01\",\"majorNo\":\"0103\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(9000));
         assertThat(studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401039903")).count()).isZero();
+                .filter(s -> s.getStudentNo().equals("S0101032024903")).count()).isZero();
     }
 
     @Test
@@ -239,13 +239,13 @@ class StudentAssociationTest {
         // 先按旧口径建档(不落关联),编辑时补编号落关联
         mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039002\",\"name\":\"关联乙\",\"gender\":\"女\","
+                        .content("{\"studentNo\":\"S0101032024902\",\"name\":\"关联乙\",\"gender\":\"女\","
                                 + "\"className\":\"软工2401\",\"major\":\"软件工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
         long id = studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401039002")).findFirst().orElseThrow().getId();
+                .filter(s -> s.getStudentNo().equals("S0101032024902")).findFirst().orElseThrow().getId();
         Student before = studentRepository.findById(id).orElseThrow();
         assertThat(before.getMajorId()).isNull();
         mockMvc.perform(put("/api/students/" + id).session(adminSession)
@@ -402,7 +402,7 @@ class StudentAssociationTest {
         accountRepository.findByUsername(username).ifPresent(accountRepository::delete);
         UserAccount account = new UserAccount();
         account.setUsername(username);
-        account.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        account.setPasswordHash(passwordEncoder.encode("12345678a"));
         account.setRole(role);
         account.setRefId(refId);
         account.setStatus(1);
@@ -412,7 +412,7 @@ class StudentAssociationTest {
     private MockHttpSession login(String username) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"" + username + "\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

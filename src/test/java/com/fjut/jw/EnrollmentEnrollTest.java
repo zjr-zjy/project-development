@@ -96,8 +96,8 @@ class EnrollmentEnrollTest {
         createdTeacherNos.clear();
         createdStudentNos.clear();
         createdUsernames.clear();
-        createAccount("admin_d03", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_d03", "Passw0rd");
+        createAccount("admin_d03", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_d03", "12345678a");
     }
 
     @AfterEach
@@ -326,9 +326,9 @@ class EnrollmentEnrollTest {
         String createdTeacherNo = teacherRepository.findById(createdTeacherId).orElseThrow().getTeacherNo();
         createdTeacherNos.add(createdTeacherNo);
         createdUsernames.add(createdTeacherNo);
-        // 关联账户初始密码为工号后 6 位
+        // 关联账户初始密码为 12345678a
         MockHttpSession teacher = login(createdTeacherNo,
-                createdTeacherNo.substring(Math.max(0, createdTeacherNo.length() - 6)));
+                "12345678a");
 
         mockMvc.perform(post("/api/enrollments")
                         .session(teacher)
@@ -440,8 +440,8 @@ class EnrollmentEnrollTest {
         String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
         createdStudentNos.add(generatedNo);
         createdUsernames.add(generatedNo);
-        // 关联账户初始密码为学号后 6 位
-        String initialPassword = generatedNo.substring(generatedNo.length() - 6);
+        // 关联账户初始密码为 12345678a
+        String initialPassword = "12345678a";
         return login(generatedNo, initialPassword);
     }
 

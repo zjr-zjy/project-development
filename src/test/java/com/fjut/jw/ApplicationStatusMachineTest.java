@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 class ApplicationStatusMachineTest {
 
-    private static final String APPLICANT = "T01001";
+    private static final String APPLICANT = "T0101012020001";
     private static final String REVIEWER = "A00001";
 
     @Autowired
@@ -122,7 +122,7 @@ class ApplicationStatusMachineTest {
         Application application = savePending();
 
         // 非本人撤回:7007,不区分不存在与越权
-        assertThatThrownBy(() -> applicationService.withdraw(application.getAppId(), "T09999"))
+        assertThatThrownBy(() -> applicationService.withdraw(application.getAppId(), "T0101032099999"))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode().getCode())
                 .isEqualTo(7007);

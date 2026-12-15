@@ -143,7 +143,7 @@ async function submit() {
         majorId: form.majorId,
         hireDate: form.hireDate || null,
       })
-      message.success('教师已创建,工号已自动生成,登录账户同步创建(初始密码为工号后6位)')
+      message.success('教师已创建,工号已自动生成,登录账户同步创建(初始密码为 12345678a)')
     }
     emit('saved')
   } catch {
@@ -199,7 +199,7 @@ async function submit() {
       </a-form-item>
       <a-form-item v-if="!isEdit">
         <a-alert type="info" show-icon
-          message="创建成功后系统将同步创建登录账户:用户名为工号,初始密码为工号后6位,请提醒教师尽快修改。" />
+          message="创建成功后系统将同步创建登录账户:用户名为工号,初始密码为 12345678a,请提醒教师尽快修改。" />
       </a-form-item>
     </a-form>
     <div class="drawer-footer">

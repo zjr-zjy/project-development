@@ -125,12 +125,12 @@ class GradeReturnTest {
         teacherNos.clear();
         usernames.clear();
 
-        createAccount("admin_e13", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_e13", "Passw0rd");
+        createAccount("admin_e13", "12345678a", Role.ADMIN);
+        adminSession = login("admin_e13", "12345678a");
 
         teacherId = createTeacher("返回王老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
-        teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
+        teacherSession = login(generatedNo, "12345678a");
         teacherUser = new CurrentUserDto(-2L, generatedNo, "返回王老师", Role.TEACHER, teacherId);
         courseId = createCourse("GE9301", teacherId);
     }

@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * B-04 学生批量导入自测:模板下载、CSV/XLSX 全成功、错误不写入(行级清单)、
  * 文件内重复与库内重复、错误表头 2005、账户批量联动。
- * B-10 模板扩展:11 列(新增学院号/专业号)、学号 12 位口径、编号校验与强制关联落库。
+ * B-10 模板扩展:11 列(新增学院号/专业号)、学号 14 位口径(S+学院号2+专业号4+年份4+流水3)、编号校验与强制关联落库。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -67,15 +67,16 @@ class StudentImportTest {
 
     private MockHttpSession adminSession;
 
-    /** 本测试固定学号,BeforeEach 防御性清理共享库可能残留的行 */
+    /** 本测试固定学号(14 位新格式),BeforeEach 防御性清理共享库可能残留的行;
+     *  末尾 10 位以下条目为历史遗留清理兜底,保留避免旧库残留 */
     private static final String[] FIXED_STUDENT_NOS = {
-            "202401031001", "202401031002",
-            "202401031101", "202401031102",
-            "202401031201",
-            "202401031301",
-            "202401031401",
-            "202401031501",
-            "202401031601", "202401031602", "202401031603", "202401031604", "202402011605", "202401031606",
+            "S0101032099001", "S0101032099002",
+            "S0101032099101", "S0101032099102",
+            "S0101032099201",
+            "S0101032099301",
+            "S0101032099401",
+            "S0101032099501",
+            "S0101032099601", "S0101032099602", "S0101032099603", "S0101032099604", "S0102012099605", "S0101032099606",
             "2024070101", "2024070102", "2024070201", "2024070301", "2024070501", "2024070701", "2024070801", "2024070901"
     };
 
@@ -142,8 +143,8 @@ class StudentImportTest {
     void importCsv_allValid_writesAllAndLinksAccounts() throws Exception {
         String csv = """
                 学号,姓名,性别,班级,专业,学院号,专业号,入学年份,手机号,邮箱,入学日期
-                202401031001,导入甲,男,网工2401,网络工程,01,0103,2024,13844005111,a@school.edu,2024-09-01
-                202401031002,导入乙,女,网工2401,网络工程,01,0103,2024,,b@school.edu,2024-09-01
+                S0101032099001,导入甲,男,网工2401,网络工程,01,0103,2024,13844005111,a@school.edu,2024-09-01
+                S0101032099002,导入乙,女,网工2401,网络工程,01,0103,2024,,b@school.edu,2024-09-01
                 """;
         MvcResult result = mockMvc.perform(multipart("/api/students/import")
                         .file(new MockMultipartFile("file", "students.csv",
@@ -155,29 +156,29 @@ class StudentImportTest {
                 .andExpect(jsonPath("$.data.successCount").value(2))
                 .andExpect(jsonPath("$.data.failureCount").value(0))
                 .andReturn();
-        createdStudentNos.add("202401031001");
-        createdStudentNos.add("202401031002");
+        createdStudentNos.add("S0101032099001");
+        createdStudentNos.add("S0101032099002");
 
         // 批量写入 + 账户联动 + 强制关联落库(B-10)
         Student first = studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401031001")).findFirst().orElseThrow();
+                .filter(s -> s.getStudentNo().equals("S0101032099001")).findFirst().orElseThrow();
         assertThat(first.getMajorId()).isNotNull();
         assertThat(first.getCollegeId()).isNotNull();
-        UserAccount account = accountRepository.findByUsername("202401031001").orElseThrow();
+        UserAccount account = accountRepository.findByUsername("S0101032099001").orElseThrow();
         assertThat(account.getRole()).isEqualTo(Role.STUDENT);
-        createdUsernames.add("202401031001");
-        createdUsernames.add("202401031002");
+        createdUsernames.add("S0101032099001");
+        createdUsernames.add("S0101032099002");
     }
 
     @Test
     void importCsv_withErrors_writesNothing() throws Exception {
         String csv = """
                 学号,姓名,性别,班级,专业,学院号,专业号,入学年份,手机号,邮箱,入学日期
-                202401031101,导入丙,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
+                S0101032099101,导入丙,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
                 ,无学号,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
-                202401031101,文件内重复,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
-                202401031102,性别非法,未知,网工2401,网络工程,01,0103,2024,,,2024-09-01
-                202401031103,日期非法,男,网工2401,网络工程,01,0103,2024,,,2024/09/01
+                S0101032099101,文件内重复,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
+                S0101032099102,性别非法,未知,网工2401,网络工程,01,0103,2024,,,2024-09-01
+                S0101032099103,日期非法,男,网工2401,网络工程,01,0103,2024,,,2024/09/01
                 """;
         mockMvc.perform(multipart("/api/students/import")
                         .file(new MockMultipartFile("file", "bad.csv",
@@ -205,10 +206,10 @@ class StudentImportTest {
 
     @Test
     void importCsv_existingStudentNo_rejectedAs2006() throws Exception {
-        createStudent("202401031201", "库内已有");
+        createStudent("S0101032099201", "库内已有");
         String csv = """
                 学号,姓名,性别,班级,专业,学院号,专业号,入学年份,手机号,邮箱,入学日期
-                202401031201,库内重复导入,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
+                S0101032099201,库内重复导入,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
                 """;
         mockMvc.perform(multipart("/api/students/import")
                         .file(new MockMultipartFile("file", "dup.csv",
@@ -219,8 +220,8 @@ class StudentImportTest {
                 .andExpect(jsonPath("$.code").value(2006))
                 .andExpect(jsonPath("$.data.errors[0].column").value("学号"))
                 .andExpect(jsonPath("$.data.errors[0].message").value("学号已存在"));
-        createdStudentNos.add("202401031201");
-        createdUsernames.add("202401031201");
+        createdStudentNos.add("S0101032099201");
+        createdUsernames.add("S0101032099201");
     }
 
     @Test
@@ -247,7 +248,7 @@ class StudentImportTest {
                 header.createCell(i).setCellValue(headers[i]);
             }
             Row data = workbook.getSheetAt(0).createRow(1);
-            String[] cells = {"202401031301", "导入丁", "男", "网工2401", "网络工程", "01", "0103", "2024",
+            String[] cells = {"S0101032099301", "导入丁", "男", "网工2401", "网络工程", "01", "0103", "2024",
                     "13855006111", "d@school.edu", "2024-09-01"};
             for (int i = 0; i < cells.length; i++) {
                 data.createCell(i).setCellValue(cells[i]);
@@ -263,10 +264,10 @@ class StudentImportTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.successCount").value(1));
-        createdStudentNos.add("202401031301");
-        createdUsernames.add("202401031301");
+        createdStudentNos.add("S0101032099301");
+        createdUsernames.add("S0101032099301");
         Student student = studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401031301")).findFirst().orElseThrow();
+                .filter(s -> s.getStudentNo().equals("S0101032099301")).findFirst().orElseThrow();
         assertThat(student.getMajorId()).isNotNull();
         assertThat(student.getCollegeId()).isNotNull();
     }
@@ -276,7 +277,7 @@ class StudentImportTest {
         // KeLong 审查 S1:数据行少于 11 列应返回行级"列数"错误,而不是 ArrayIndexOutOfBoundsException 500
         String csv = """
                 学号,姓名,性别,班级,专业,学院号,专业号,入学年份,手机号,邮箱,入学日期
-                202401031402,缺列行,男,网工2401
+                S0101032099402,缺列行,男,网工2401
                 """;
         mockMvc.perform(multipart("/api/students/import")
                         .file(new MockMultipartFile("file", "short.csv",
@@ -290,14 +291,14 @@ class StudentImportTest {
                 .andExpect(jsonPath("$.data.errors[0].column").value("列数"))
                 .andExpect(jsonPath("$.data.errors[0].message").value("数据行列数不足,应为 11 列,实际 4 列"));
         assertThat(studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401031402")).count()).isZero();
+                .filter(s -> s.getStudentNo().equals("S0101032099402")).count()).isZero();
     }
 
     @Test
     void importCsv_quotedCommaAndNewline_parsedByRfc4180() throws Exception {
         // KeLong 审查 L3:引号内逗号与换行不分割(RFC 4180),含多行内容的合法 CSV 正常导入
         String csv = "学号,姓名,性别,班级,专业,学院号,专业号,入学年份,手机号,邮箱,入学日期\n"
-                + "202401031401,\"多行,姓名\",男,\"网工\n2401,甲班\",网络工程,01,0103,2024,,,2024-09-01\n";
+                + "S0101032099401,\"多行,姓名\",男,\"网工\n2401,甲班\",网络工程,01,0103,2024,,,2024-09-01\n";
         mockMvc.perform(multipart("/api/students/import")
                         .file(new MockMultipartFile("file", "quoted.csv",
                                 "text/csv", csv.getBytes(StandardCharsets.UTF_8)))
@@ -307,10 +308,10 @@ class StudentImportTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.successCount").value(1))
                 .andExpect(jsonPath("$.data.failureCount").value(0));
-        createdStudentNos.add("202401031401");
-        createdUsernames.add("202401031401");
+        createdStudentNos.add("S0101032099401");
+        createdUsernames.add("S0101032099401");
         Student student = studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401031401")).findFirst().orElseThrow();
+                .filter(s -> s.getStudentNo().equals("S0101032099401")).findFirst().orElseThrow();
         // 引号内逗号与换行完整保留
         assertThat(student.getName()).isEqualTo("多行,姓名");
         assertThat(student.getClassName()).isEqualTo("网工\n2401,甲班");
@@ -322,12 +323,12 @@ class StudentImportTest {
         // B-10:学院号/专业号按编号校验,错误在行级清单中定位到对应列
         String csv = """
                 学号,姓名,性别,班级,专业,学院号,专业号,入学年份,手机号,邮箱,入学日期
-                202401031601,学院不存在,男,网工2401,网络工程,99,0103,2024,,,2024-09-01
-                202401031602,专业不存在,男,网工2401,网络工程,01,9999,2024,,,2024-09-01
-                202401031603,编号不匹配,男,网工2401,网络工程,02,0103,2024,,,2024-09-01
-                202401031604,专业不一致,男,网工2401,经济学,01,0103,2024,,,2024-09-01
-                202402011605,学号不一致,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
-                202401031606,编号缺失,男,网工2401,网络工程,,0103,2024,,,2024-09-01
+                S0101032099601,学院不存在,男,网工2401,网络工程,99,0103,2024,,,2024-09-01
+                S0101032099602,专业不存在,男,网工2401,网络工程,01,9999,2024,,,2024-09-01
+                S0101032099603,编号不匹配,男,网工2401,网络工程,02,0103,2024,,,2024-09-01
+                S0101032099604,专业不一致,男,网工2401,经济学,01,0103,2024,,,2024-09-01
+                S0102012099605,学号不一致,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
+                S0101032099606,编号缺失,男,网工2401,网络工程,,0103,2024,,,2024-09-01
                 """;
         mockMvc.perform(multipart("/api/students/import")
                         .file(new MockMultipartFile("file", "nos.csv",
@@ -352,23 +353,23 @@ class StudentImportTest {
                 .andExpect(jsonPath("$.data.errors[3].message").value("专业与专业号不一致,应为[网络工程]"))
                 .andExpect(jsonPath("$.data.errors[4].row").value(6))
                 .andExpect(jsonPath("$.data.errors[4].column").value("学号"))
-                .andExpect(jsonPath("$.data.errors[4].message").value("学号第5~8位应与专业号一致"))
+                .andExpect(jsonPath("$.data.errors[4].message").value("学号第4~7位应与专业号一致"))
                 .andExpect(jsonPath("$.data.errors[5].row").value(7))
                 .andExpect(jsonPath("$.data.errors[5].column").value("学院号"))
                 .andExpect(jsonPath("$.data.errors[5].message").value("学院号不能为空"));
         // 错误文件不写入任何数据
         assertThat(studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().startsWith("2024010316") || s.getStudentNo().equals("202402011605"))
+                .filter(s -> s.getStudentNo().startsWith("S01010320996") || s.getStudentNo().equals("S0102012099605"))
                 .count()).isZero();
     }
 
     @Test
     void importCsv_accountConflict_returns1008WithStudentNo() throws Exception {
         // KeLong 审查 L2:校验通过但账户用户名冲突时,整批回滚且 message 带学号定位
-        createAccount("202401031501", Role.STUDENT);
+        createAccount("S0101032099501", Role.STUDENT);
         String csv = """
                 学号,姓名,性别,班级,专业,学院号,专业号,入学年份,手机号,邮箱,入学日期
-                202401031501,账户冲突,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
+                S0101032099501,账户冲突,男,网工2401,网络工程,01,0103,2024,,,2024-09-01
                 """;
         mockMvc.perform(multipart("/api/students/import")
                         .file(new MockMultipartFile("file", "conflict.csv",
@@ -378,12 +379,12 @@ class StudentImportTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1008))
                 .andExpect(jsonPath("$.message",
-                        org.hamcrest.Matchers.containsString("学号 202401031501")));
+                        org.hamcrest.Matchers.containsString("学号 S0101032099501")));
         // 整批未写入:学生记录不存在
         assertThat(studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401031501") && s.getName().equals("账户冲突"))
+                .filter(s -> s.getStudentNo().equals("S0101032099501") && s.getName().equals("账户冲突"))
                 .count()).isZero();
-        createdStudentNos.add("202401031501");
+        createdStudentNos.add("S0101032099501");
     }
 
     private void createStudent(String studentNo, String name) throws Exception {
@@ -404,7 +405,7 @@ class StudentImportTest {
     private void createAccount(String username, Role role) {
         UserAccount account = new UserAccount();
         account.setUsername(username);
-        account.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        account.setPasswordHash(passwordEncoder.encode("12345678a"));
         account.setRole(role);
         account.setStatus(1);
         accountRepository.save(account);
@@ -414,7 +415,7 @@ class StudentImportTest {
     private MockHttpSession login(String username) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"" + username + "\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

@@ -107,8 +107,8 @@ class CourseCapacityTest {
         createdStudentNos.clear();
         createdUsernames.clear();
         lastTeacherId = 0;
-        createAccount("admin_c04", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_c04", "Passw0rd");
+        createAccount("admin_c04", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_c04", "12345678a");
     }
 
     @AfterEach
@@ -212,10 +212,10 @@ class CourseCapacityTest {
     @Test
     void recount_teacherForbidden() throws Exception {
         long teacherId = createTeacher();
-        // 不传工号由后端自动生成,回读生成工号登录;关联账户初始密码为工号后 6 位
+        // 不传工号由后端自动生成,回读生成工号登录;关联账户初始密码为 12345678a
         String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         MockHttpSession teacherSession = login(teacherNo,
-                teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
+                "12345678a");
         mockMvc.perform(post("/api/courses/1/recount")
                         .session(teacherSession)
                         .with(csrf().asHeader()))
@@ -228,8 +228,8 @@ class CourseCapacityTest {
         long courseId = createCourse(courseNo, capacity, teacherId, "开放选课");
         for (int i = 1; i <= enrollCount; i++) {
             String generatedNo = createStudent("容量学生" + String.format("%02d", i));
-            // 学生联动账户初始密码为学号后 6 位
-            MockHttpSession studentSession = login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+            // 学生联动账户初始密码为 12345678a
+            MockHttpSession studentSession = login(generatedNo, "12345678a");
             mockMvc.perform(post("/api/enrollments")
                             .session(studentSession)
                             .contentType(MediaType.APPLICATION_JSON)

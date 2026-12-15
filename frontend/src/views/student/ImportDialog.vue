@@ -82,7 +82,7 @@ async function submit() {
 <template>
   <a-modal :open="open" title="学生批量导入" :width="720" :footer="null" @cancel="emit('update:open', false)">
     <a-alert type="info" show-icon class="tip"
-      message="先全量校验后写入:任何一行有错误则整批不导入,并返回行级错误清单。文件支持 CSV/XLSX,≤10MB,≤2000 行。" />
+      message="先全量校验后写入:任何一行有错误则整批不导入,并返回行级错误清单。文件支持 CSV/XLSX,≤10MB,≤2000 行。学号须为 14 位(S+学院号2位+专业号4位+入学年份4位+流水3位),初始密码统一为 12345678a。" />
     <div class="actions">
       <a-button @click="downloadTemplate">
         <template #icon><DownloadOutlined /></template>

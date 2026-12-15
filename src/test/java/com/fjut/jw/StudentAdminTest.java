@@ -63,8 +63,8 @@ class StudentAdminTest {
     void setUp() throws Exception {
         createdStudentNos.clear();
         createdUsernames.clear();
-        UserAccount admin = createAccount("admin_b02", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_b02", "Passw0rd");
+        UserAccount admin = createAccount("admin_b02", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_b02", "12345678a");
         assertThat(admin).isNotNull();
     }
 
@@ -221,8 +221,8 @@ class StudentAdminTest {
 
     @Test
     void studentRole_forbiddenOnStudentAdmin() throws Exception {
-        createAccount("stu_b02", "Passw0rd", Role.STUDENT, 1);
-        MockHttpSession session = login("stu_b02", "Passw0rd");
+        createAccount("stu_b02", "12345678a", Role.STUDENT, 1);
+        MockHttpSession session = login("stu_b02", "12345678a");
         mockMvc.perform(get("/api/students")
                         .session(session)
                         .param("page", "1")

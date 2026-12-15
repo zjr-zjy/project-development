@@ -54,7 +54,7 @@ class ApplicationIdGeneratorTest {
         Application application = new Application();
         application.setAppId(appId);
         application.setType(type.code());
-        application.setApplicantId("T01001");
+        application.setApplicantId("T0101012020001");
         application.setPayload("{\"reason\":\"测试\"}");
         applicationRepository.save(application);
         createdAppIds.add(appId);
@@ -99,7 +99,7 @@ class ApplicationIdGeneratorTest {
         // (String 主键实体的 save() 对已存在 appId 走 merge 不触发 INSERT,故用原生 INSERT 验证约束)
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "INSERT INTO application (app_id, type, applicant_id, payload) VALUES (?, ?, ?, ?)",
-                "SQY991231001", "Y", "T01001", "{\"reason\":\"dup\"}"))
+                "SQY991231001", "Y", "T0101012020001", "{\"reason\":\"dup\"}"))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

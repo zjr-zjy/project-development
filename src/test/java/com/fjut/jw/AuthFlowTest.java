@@ -78,10 +78,10 @@ class AuthFlowTest {
 
     @Test
     void loginSuccess_returnsUserAndMenus() throws Exception {
-        createAccount("stu_a04_1", "Passw0rd", Role.STUDENT, 1);
+        createAccount("stu_a04_1", "12345678a", Role.STUDENT, 1);
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"stu_a04_1\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"stu_a04_1\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -94,7 +94,7 @@ class AuthFlowTest {
 
     @Test
     void loginWrongPassword_returns1001() throws Exception {
-        createAccount("stu_a04_2", "Passw0rd", Role.STUDENT, 1);
+        createAccount("stu_a04_2", "12345678a", Role.STUDENT, 1);
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"stu_a04_2\",\"password\":\"WrongPass1\"}")
@@ -105,7 +105,7 @@ class AuthFlowTest {
 
     @Test
     void loginLockedAfter5Failures_returns1003() throws Exception {
-        createAccount("stu_a04_3", "Passw0rd", Role.STUDENT, 1);
+        createAccount("stu_a04_3", "12345678a", Role.STUDENT, 1);
         for (int i = 1; i <= 4; i++) {
             mockMvc.perform(post("/api/auth/login")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -123,17 +123,17 @@ class AuthFlowTest {
         // 锁定期间即使密码正确也拒绝,且不校验密码
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"stu_a04_3\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"stu_a04_3\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(1003));
     }
 
     @Test
     void loginDisabledAccount_returns1002() throws Exception {
-        createAccount("stu_a04_4", "Passw0rd", Role.STUDENT, 0);
+        createAccount("stu_a04_4", "12345678a", Role.STUDENT, 0);
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"stu_a04_4\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"stu_a04_4\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1002));
@@ -148,8 +148,8 @@ class AuthFlowTest {
 
     @Test
     void meAfterLogin_returnsCurrentUser() throws Exception {
-        createAccount("stu_a04_5", "Passw0rd", Role.STUDENT, 1);
-        MockHttpSession session = loginAndGetSession("stu_a04_5", "Passw0rd");
+        createAccount("stu_a04_5", "12345678a", Role.STUDENT, 1);
+        MockHttpSession session = loginAndGetSession("stu_a04_5", "12345678a");
         mockMvc.perform(get("/api/auth/me").session(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -158,45 +158,45 @@ class AuthFlowTest {
 
     @Test
     void changePassword_fullFlow() throws Exception {
-        createAccount("stu_a04_6", "Passw0rd", Role.STUDENT, 1);
-        MockHttpSession session = loginAndGetSession("stu_a04_6", "Passw0rd");
+        createAccount("stu_a04_6", "12345678a", Role.STUDENT, 1);
+        MockHttpSession session = loginAndGetSession("stu_a04_6", "12345678a");
 
         // 原密码错误
         mockMvc.perform(put("/api/auth/password").session(session)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"oldPassword\":\"WrongOld1\",\"newPassword\":\"NewPassw0rd\",\"confirmPassword\":\"NewPassw0rd\"}")
+                        .content("{\"oldPassword\":\"WrongOld1\",\"newPassword\":\"New12345678a\",\"confirmPassword\":\"New12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(1006));
         // 新密码太弱
         mockMvc.perform(put("/api/auth/password").session(session)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"oldPassword\":\"Passw0rd\",\"newPassword\":\"abcdefgh\",\"confirmPassword\":\"abcdefgh\"}")
+                        .content("{\"oldPassword\":\"12345678a\",\"newPassword\":\"abcdefgh\",\"confirmPassword\":\"abcdefgh\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(1007));
         // 两次输入不一致
         mockMvc.perform(put("/api/auth/password").session(session)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"oldPassword\":\"Passw0rd\",\"newPassword\":\"NewPassw0rd\",\"confirmPassword\":\"NewPassw0rdX\"}")
+                        .content("{\"oldPassword\":\"12345678a\",\"newPassword\":\"New12345678a\",\"confirmPassword\":\"New12345678aX\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(9000));
         // 修改成功
         mockMvc.perform(put("/api/auth/password").session(session)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"oldPassword\":\"Passw0rd\",\"newPassword\":\"NewPassw0rd\",\"confirmPassword\":\"NewPassw0rd\"}")
+                        .content("{\"oldPassword\":\"12345678a\",\"newPassword\":\"New12345678a\",\"confirmPassword\":\"New12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(0));
         // 新密码可登录
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"stu_a04_6\",\"password\":\"NewPassw0rd\"}")
+                        .content("{\"username\":\"stu_a04_6\",\"password\":\"New12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
     @Test
     void disabledAccount_invalidatesExistingSession() throws Exception {
-        createAccount("stu_a04_7", "Passw0rd", Role.STUDENT, 1);
-        MockHttpSession session = loginAndGetSession("stu_a04_7", "Passw0rd");
+        createAccount("stu_a04_7", "12345678a", Role.STUDENT, 1);
+        MockHttpSession session = loginAndGetSession("stu_a04_7", "12345678a");
         // 登录后禁用账户
         accountRepository.findByUsername("stu_a04_7").ifPresent(account -> {
             account.setStatus(0);
@@ -210,8 +210,8 @@ class AuthFlowTest {
 
     @Test
     void logout_clearsSession() throws Exception {
-        createAccount("stu_a04_8", "Passw0rd", Role.STUDENT, 1);
-        MockHttpSession session = loginAndGetSession("stu_a04_8", "Passw0rd");
+        createAccount("stu_a04_8", "12345678a", Role.STUDENT, 1);
+        MockHttpSession session = loginAndGetSession("stu_a04_8", "12345678a");
         mockMvc.perform(post("/api/auth/logout").session(session).with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));

@@ -69,8 +69,8 @@ class VenueAdminTest {
     void setUp() throws Exception {
         restoreSeeds();
         createdUsernames.clear();
-        createAccount("admin_c08", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_c08", "Passw0rd");
+        createAccount("admin_c08", "12345678a", Role.ADMIN);
+        adminSession = login("admin_c08", "12345678a");
     }
 
     @AfterEach
@@ -306,8 +306,8 @@ class VenueAdminTest {
     /** 学生越权:场地管理全部仅管理员,查询与变更均 403 */
     @Test
     void studentRole_forbiddenOnVenueAdmin() throws Exception {
-        createAccount("stu_c08", "Passw0rd", Role.STUDENT);
-        MockHttpSession session = login("stu_c08", "Passw0rd");
+        createAccount("stu_c08", "12345678a", Role.STUDENT);
+        MockHttpSession session = login("stu_c08", "12345678a");
 
         mockMvc.perform(get("/api/venues").session(session).param("page", "1").param("size", "10"))
                 .andExpect(status().isForbidden())

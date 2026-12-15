@@ -134,8 +134,8 @@ class ScheduleTimetableTest {
         createdTeacherNos.clear();
         createSemesterMaster(SEMESTER);
         createSemesterMaster(SEMESTER_NO_CONFIG);
-        createAccount("admin_c12", "Passw0rd", Role.ADMIN, null);
-        adminSession = login("admin_c12", "Passw0rd");
+        createAccount("admin_c12", "12345678a", Role.ADMIN, null);
+        adminSession = login("admin_c12", "12345678a");
 
         // C-09 学期配置(默认 10 节)
         mockMvc.perform(post("/api/semester-configs").session(adminSession)
@@ -159,9 +159,9 @@ class ScheduleTimetableTest {
         studentAId = createStudent(STU_A_NO, "课表小明");
         studentBId = createStudent(STU_B_NO, "课表小红");
 
-        studentASession = login(STU_A_NO, "Passw0rd");
-        // 教师自动账号初始密码 = 工号后 6 位(AccountApiImpl.initialPassword)
-        teacherASession = login(teacherANo, teacherANo.substring(Math.max(0, teacherANo.length() - 6)));
+        studentASession = login(STU_A_NO, "12345678a");
+        // 教师自动账号初始密码为 12345678a(AccountApiImpl.initialPassword)
+        teacherASession = login(teacherANo, "12345678a");
     }
 
     @AfterEach
@@ -382,7 +382,7 @@ class ScheduleTimetableTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        // 教师账号由教师创建流程自动建立(username=工号,初始密码=工号后 6 位),测试无需手动创建
+        // 教师账号由教师创建流程自动建立(username=工号,初始密码为 12345678a),测试无需手动创建
         long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
         createdTeacherNos.add(teacherRepository.findById(id).orElseThrow().getTeacherNo());
@@ -419,7 +419,7 @@ class ScheduleTimetableTest {
         student.setEnrollDate(LocalDate.of(2099, 9, 1));
         Long id = studentRepository.save(student).getId();
         createdStudentIds.add(id);
-        createAccount(studentNo, "Passw0rd", Role.STUDENT, id);
+        createAccount(studentNo, "12345678a", Role.STUDENT, id);
         return id;
     }
 

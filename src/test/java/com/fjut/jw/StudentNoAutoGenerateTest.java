@@ -57,11 +57,11 @@ class StudentNoAutoGenerateTest {
     void setUp() throws Exception {
         UserAccount admin = new UserAccount();
         admin.setUsername("admin_sno");
-        admin.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        admin.setPasswordHash(passwordEncoder.encode("12345678a"));
         admin.setRole(Role.ADMIN);
         admin.setStatus(1);
         accountRepository.save(admin);
-        adminSession = login("admin_sno", "Passw0rd");
+        adminSession = login("admin_sno", "12345678a");
         // 01 学院首个专业(B-09 主数据,专业号=学院号2位+院内序号2位);中文响应须显式 UTF-8 解码,默认 ISO-8859-1 会乱码
         MvcResult majorResult = mockMvc.perform(
                         org.springframework.test.web.servlet.request.MockMvcRequestBuilders

@@ -46,7 +46,7 @@ class AccountAdminTest {
     @BeforeEach
     void setUp() {
         createdUsernames.clear();
-        createAccount("adm_a06_owner", "Passw0rd", Role.ADMIN, 1);
+        createAccount("adm_a06_owner", "12345678a", Role.ADMIN, 1);
     }
 
     @AfterEach
@@ -93,8 +93,8 @@ class AccountAdminTest {
 
     @Test
     void createAdmin_success() throws Exception {
-        MockHttpSession admin = login("adm_a06_owner", "Passw0rd");
-        String id = createViaApi(admin, "adm_a06_new", "NewPassw0rd", "ADMIN");
+        MockHttpSession admin = login("adm_a06_owner", "12345678a");
+        String id = createViaApi(admin, "adm_a06_new", "New12345678a", "ADMIN");
         mockMvc.perform(get("/api/admin/users").session(admin)
                         .param("keyword", "adm_a06_new"))
                 .andExpect(status().isOk())
@@ -106,11 +106,11 @@ class AccountAdminTest {
 
     @Test
     void createAdmin_duplicateUsername_returns1008() throws Exception {
-        MockHttpSession admin = login("adm_a06_owner", "Passw0rd");
-        createViaApi(admin, "adm_a06_dup", "NewPassw0rd", "ADMIN");
+        MockHttpSession admin = login("adm_a06_owner", "12345678a");
+        createViaApi(admin, "adm_a06_dup", "New12345678a", "ADMIN");
         mockMvc.perform(post("/api/admin/users").session(admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"adm_a06_dup\",\"password\":\"NewPassw0rd\",\"role\":\"ADMIN\"}")
+                        .content("{\"username\":\"adm_a06_dup\",\"password\":\"New12345678a\",\"role\":\"ADMIN\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1008));
@@ -118,7 +118,7 @@ class AccountAdminTest {
 
     @Test
     void createAdmin_weakPassword_returns1007() throws Exception {
-        MockHttpSession admin = login("adm_a06_owner", "Passw0rd");
+        MockHttpSession admin = login("adm_a06_owner", "12345678a");
         mockMvc.perform(post("/api/admin/users").session(admin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"adm_a06_weak\",\"password\":\"abcdefgh\",\"role\":\"ADMIN\"}")
@@ -129,10 +129,10 @@ class AccountAdminTest {
 
     @Test
     void createNonAdminRole_returns9000() throws Exception {
-        MockHttpSession admin = login("adm_a06_owner", "Passw0rd");
+        MockHttpSession admin = login("adm_a06_owner", "12345678a");
         mockMvc.perform(post("/api/admin/users").session(admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"tea_a06_api\",\"password\":\"NewPassw0rd\",\"role\":\"TEACHER\"}")
+                        .content("{\"username\":\"tea_a06_api\",\"password\":\"New12345678a\",\"role\":\"TEACHER\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(9000));
@@ -140,9 +140,9 @@ class AccountAdminTest {
 
     @Test
     void list_filtersRoleKeywordStatus_page() throws Exception {
-        MockHttpSession admin = login("adm_a06_owner", "Passw0rd");
-        createViaApi(admin, "adm_a06_list1", "NewPassw0rd", "ADMIN");
-        createViaApi(admin, "adm_a06_list2", "NewPassw0rd", "ADMIN");
+        MockHttpSession admin = login("adm_a06_owner", "12345678a");
+        createViaApi(admin, "adm_a06_list1", "New12345678a", "ADMIN");
+        createViaApi(admin, "adm_a06_list2", "New12345678a", "ADMIN");
 
         mockMvc.perform(get("/api/admin/users").session(admin)
                         .param("role", "ADMIN")
@@ -160,8 +160,8 @@ class AccountAdminTest {
 
     @Test
     void disableThenEnable_affectsLogin() throws Exception {
-        MockHttpSession admin = login("adm_a06_owner", "Passw0rd");
-        createViaApi(admin, "adm_a06_toggle", "NewPassw0rd", "ADMIN");
+        MockHttpSession admin = login("adm_a06_owner", "12345678a");
+        createViaApi(admin, "adm_a06_toggle", "New12345678a", "ADMIN");
         Long id = accountRepository.findByUsername("adm_a06_toggle").orElseThrow().getId();
 
         mockMvc.perform(patch("/api/admin/users/" + id + "/status").session(admin)
@@ -173,7 +173,7 @@ class AccountAdminTest {
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"adm_a06_toggle\",\"password\":\"NewPassw0rd\"}")
+                        .content("{\"username\":\"adm_a06_toggle\",\"password\":\"New12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(1002));
 
@@ -185,41 +185,41 @@ class AccountAdminTest {
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"adm_a06_toggle\",\"password\":\"NewPassw0rd\"}")
+                        .content("{\"username\":\"adm_a06_toggle\",\"password\":\"New12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
     @Test
     void resetPassword_oldFailsNewWorks() throws Exception {
-        MockHttpSession admin = login("adm_a06_owner", "Passw0rd");
-        createViaApi(admin, "adm_a06_reset", "OldPassw0rd", "ADMIN");
+        MockHttpSession admin = login("adm_a06_owner", "12345678a");
+        createViaApi(admin, "adm_a06_reset", "Old12345678a", "ADMIN");
         Long id = accountRepository.findByUsername("adm_a06_reset").orElseThrow().getId();
 
         mockMvc.perform(post("/api/admin/users/" + id + "/reset-password").session(admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"newPassword\":\"ResetPassw0rd\"}")
+                        .content("{\"newPassword\":\"Reset12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"adm_a06_reset\",\"password\":\"OldPassw0rd\"}")
+                        .content("{\"username\":\"adm_a06_reset\",\"password\":\"Old12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(1001));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"adm_a06_reset\",\"password\":\"ResetPassw0rd\"}")
+                        .content("{\"username\":\"adm_a06_reset\",\"password\":\"Reset12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(0));
     }
 
     @Test
     void student_cannotAccessAccountAdmin() throws Exception {
-        createAccount("stu_a06_1", "Passw0rd", Role.STUDENT, 1);
-        MockHttpSession student = login("stu_a06_1", "Passw0rd");
+        createAccount("stu_a06_1", "12345678a", Role.STUDENT, 1);
+        MockHttpSession student = login("stu_a06_1", "12345678a");
         mockMvc.perform(get("/api/admin/users").session(student))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(1005));
@@ -227,8 +227,8 @@ class AccountAdminTest {
 
     @Test
     void resetPassword_weak_returns1007() throws Exception {
-        MockHttpSession admin = login("adm_a06_owner", "Passw0rd");
-        createViaApi(admin, "adm_a06_reset2", "OldPassw0rd", "ADMIN");
+        MockHttpSession admin = login("adm_a06_owner", "12345678a");
+        createViaApi(admin, "adm_a06_reset2", "Old12345678a", "ADMIN");
         Long id = accountRepository.findByUsername("adm_a06_reset2").orElseThrow().getId();
         mockMvc.perform(post("/api/admin/users/" + id + "/reset-password").session(admin)
                         .contentType(MediaType.APPLICATION_JSON)

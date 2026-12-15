@@ -118,12 +118,12 @@ class GradeQueryTest {
         teacherNos.clear();
         usernames.clear();
 
-        createAccount("admin_e06", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_e06", "Passw0rd");
+        createAccount("admin_e06", "12345678a", Role.ADMIN);
+        adminSession = login("admin_e06", "12345678a");
 
         teacherId = createTeacher("查询钱老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
-        teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
+        teacherSession = login(generatedNo, "12345678a");
         courseId1 = createCourse("GQ9101", teacherId, "2026-2027-1");
         courseId2 = createCourse("GQ9102", teacherId, "2027-2028-1");
 
@@ -132,8 +132,8 @@ class GradeQueryTest {
         // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与断言
         student1No = studentRepository.findById(student1Id).orElseThrow().getStudentNo();
         student2No = studentRepository.findById(student2Id).orElseThrow().getStudentNo();
-        student1Session = login(student1No, student1No.substring(student1No.length() - 6));
-        student2Session = login(student2No, student2No.substring(student2No.length() - 6));
+        student1Session = login(student1No, "12345678a");
+        student2Session = login(student2No, "12345678a");
 
         // s1:两门已发布已录入(参与绩点);s2:一门已发布缺考(不参与绩点)+一门未发布(不可见)
         insertGrade(910041L, student1Id, courseId1, new BigDecimal("88.5"), new BigDecimal("3.85"),

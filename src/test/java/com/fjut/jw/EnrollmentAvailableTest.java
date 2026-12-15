@@ -103,8 +103,8 @@ class EnrollmentAvailableTest {
         createdTeacherNos.clear();
         createdStudentNos.clear();
         createdUsernames.clear();
-        createAccount("admin_d02", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_d02", "Passw0rd");
+        createAccount("admin_d02", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_d02", "12345678a");
 
         long teacherId = createTeacher("可选王老师");
         // 两门开放选课 + 一门已截止 + 一门其他学期,名称统一带"可选查询"关键字便于过滤断言
@@ -237,9 +237,9 @@ class EnrollmentAvailableTest {
         String createdTeacherNo = teacherRepository.findById(createdTeacherId).orElseThrow().getTeacherNo();
         createdTeacherNos.add(createdTeacherNo);
         createdUsernames.add(createdTeacherNo);
-        // 关联账户初始密码为工号后 6 位
+        // 关联账户初始密码为 12345678a
         MockHttpSession teacher = login(createdTeacherNo,
-                createdTeacherNo.substring(Math.max(0, createdTeacherNo.length() - 6)));
+                "12345678a");
 
         mockMvc.perform(get("/api/enrollments/available")
                         .session(teacher))
@@ -335,8 +335,8 @@ class EnrollmentAvailableTest {
         String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
         createdStudentNos.add(generatedNo);
         createdUsernames.add(generatedNo);
-        // 关联账户初始密码为学号后 6 位
-        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+        // 关联账户初始密码为 12345678a
+        return login(generatedNo, "12345678a");
     }
 
     private void createAccount(String username, String password, Role role, Integer status) {

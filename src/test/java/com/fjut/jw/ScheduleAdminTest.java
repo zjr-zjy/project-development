@@ -122,8 +122,8 @@ class ScheduleAdminTest {
         createdTeacherNos.clear();
         createSemesterMaster(SEMESTER);
         createSemesterMaster(SEMESTER_NO_CONFIG);
-        createAccount("admin_c11", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_c11", "Passw0rd");
+        createAccount("admin_c11", "12345678a", Role.ADMIN);
+        adminSession = login("admin_c11", "12345678a");
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                     .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -410,8 +410,8 @@ class ScheduleAdminTest {
     /** 学生越权:排课管理全部仅管理员,列表 403 */
     @Test
     void studentRole_forbiddenOnScheduleAdmin() throws Exception {
-        createAccount("stu_c11", "Passw0rd", Role.STUDENT);
-        MockHttpSession session = login("stu_c11", "Passw0rd");
+        createAccount("stu_c11", "12345678a", Role.STUDENT);
+        MockHttpSession session = login("stu_c11", "12345678a");
         mockMvc.perform(get("/api/schedules").session(session))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(1005));

@@ -204,7 +204,7 @@ class TeacherQualificationTest {
     private void createAccount(String username, Role role) {
         UserAccount account = new UserAccount();
         account.setUsername(username);
-        account.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        account.setPasswordHash(passwordEncoder.encode("12345678a"));
         account.setRole(role);
         account.setStatus(1);
         accountRepository.save(account);
@@ -214,7 +214,7 @@ class TeacherQualificationTest {
     private MockHttpSession login(String username) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"" + username + "\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
