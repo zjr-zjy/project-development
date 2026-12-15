@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { SearchOutlined } from '@ant-design/icons-vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeftOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
 import { listCourses, listTeachingCourses } from '../../api/course'
 import { listTeacherOptions } from '../../api/teacher'
@@ -21,6 +21,7 @@ import { useUserStore } from '../../stores/user'
  * E-14:管理员可见学校默认成绩比例模板入口(仅 ADMIN 渲染,教师访问本页不受影响)。
  */
 const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.user?.role === 'ADMIN')
 
@@ -152,6 +153,17 @@ async function loadTeacherClasses() {
     .catch(() => [])
 }
 
+// 返回(2026-12-15 走查增强,拍板智能返回):有浏览历史则回上一页(保留来源页查询状态,
+// 从成绩录入/管理查询带 courseId 跳来的场景由浏览器 history 天然还原 query);
+// 直接输 URL 进入(history 无上级)时回角色默认页:管理员→成绩管理,教师→成绩录入
+function goBack() {
+  if (window.history.state && window.history.state.back) {
+    router.back()
+    return
+  }
+  router.push(isAdmin.value ? '/admin/grades' : '/grade-input')
+}
+
 function onTeacherChange() {
   form.className = ''
   form.semester = ''
@@ -214,6 +226,13 @@ function format(value) {
 
 <template>
   <div>
+    <div class="toolbar" style="margin-bottom: 12px">
+      <a-button @click="goBack">
+        <template #icon><ArrowLeftOutlined /></template>
+        返回
+      </a-button>
+      <span class="page-tip">从成绩录入/管理查询跳转进入时,返回将回到来源页</span>
+    </div>
     <a-card v-if="isAdmin" title="学校默认成绩比例模板(E-14)" size="small" style="margin-bottom: 16px">
       <div class="toolbar">
         <span class="hint">作用于未单独配置比例的课程(兜底 DEFAULT);课程级比例请在成绩录入页设置</span>
@@ -375,6 +394,11 @@ function format(value) {
   margin-bottom: 16px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+.page-tip {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
 }
 
 .section-title {
