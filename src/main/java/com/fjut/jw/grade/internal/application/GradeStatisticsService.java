@@ -16,9 +16,20 @@ import com.fjut.jw.shared.security.CurrentUserDto;
 import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.student.StudentApi;
 import com.fjut.jw.student.StudentBasicDto;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -178,10 +189,11 @@ public class GradeStatisticsService {
     }
 
     /**
-     * 成绩单导出(E-09,仅管理员):名单左连接成绩,按学号排序,CSV(UTF-8 带 BOM,便于 Excel 打开);
+     * 成绩单导出(E-09,仅管理员):名单左连接成绩,按学号排序,xlsx 工作簿;
      * 字段:学号、姓名、班级、成绩、绩点、状态(不含手机号/邮箱等敏感字段)。
+     * 布局留白:固定列宽(服务器无 AWT 字体时 autoSize 会塌陷)+表头加粗灰底居中+加大行高+首行冻结。
      */
-    public byte[] exportCourseCsv(Long courseId, CurrentUserDto user) {
+    public byte[] exportCourseWorkbook(Long courseId, CurrentUserDto user) {
         CourseBasicDto course = courseApi.getBasic(courseId);
         if (user.role() == Role.TEACHER && !course.teacherId().equals(user.refId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
@@ -192,24 +204,61 @@ public class GradeStatisticsService {
                 .stream()
                 .collect(Collectors.toMap(Grade::getEnrollmentId, Function.identity()));
 
-        StringBuilder csv = new StringBuilder();
-        csv.append('\uFEFF');
-        csv.append("学号,姓名,班级,成绩,绩点,状态\r\n");
-        students.stream()
-                .sorted(Comparator.comparing(EnrollmentStudentDto::studentNo))
-                .forEach(student -> {
-                    Grade grade = grades.get(student.enrollmentId());
-                    BigDecimal score = grade == null ? null : grade.getScore();
-                    BigDecimal point = grade == null ? null : grade.getGradePoint();
-                    String status = grade == null ? "待录入" : grade.getStatus();
-                    csv.append(csvField(student.studentNo())).append(',')
-                            .append(csvField(student.studentName())).append(',')
-                            .append(csvField(student.className())).append(',')
-                            .append(score == null ? "" : score.toPlainString()).append(',')
-                            .append(point == null ? "" : point.toPlainString()).append(',')
-                            .append(csvField(status)).append("\r\n");
-                });
-        return csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("成绩单");
+            int[] widths = {18, 12, 22, 10, 10, 10};
+            for (int i = 0; i < widths.length; i++) {
+                sheet.setColumnWidth(i, widths[i] * 256);
+            }
+
+            CellStyle headerStyle = workbook.createCellStyle();
+            Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            headerStyle.setAlignment(HorizontalAlignment.CENTER);
+            headerStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+
+            CellStyle cellStyle = workbook.createCellStyle();
+            cellStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+
+            Row header = sheet.createRow(0);
+            header.setHeightInPoints(22);
+            String[] headers = {"学号", "姓名", "班级", "成绩", "绩点", "状态"};
+            for (int i = 0; i < headers.length; i++) {
+                header.createCell(i).setCellValue(headers[i]);
+                header.getCell(i).setCellStyle(headerStyle);
+            }
+
+            int rowIndex = 1;
+            List<EnrollmentStudentDto> sorted = students.stream()
+                    .sorted(Comparator.comparing(EnrollmentStudentDto::studentNo))
+                    .toList();
+            for (EnrollmentStudentDto student : sorted) {
+                Grade grade = grades.get(student.enrollmentId());
+                Row row = sheet.createRow(rowIndex++);
+                row.setHeightInPoints(20);
+                row.createCell(0).setCellValue(student.studentNo());
+                row.createCell(1).setCellValue(student.studentName());
+                row.createCell(2).setCellValue(student.className());
+                row.createCell(3).setCellValue(grade == null || grade.getScore() == null
+                        ? "" : grade.getScore().toPlainString());
+                row.createCell(4).setCellValue(grade == null || grade.getGradePoint() == null
+                        ? "" : grade.getGradePoint().toPlainString());
+                row.createCell(5).setCellValue(grade == null ? "待录入" : grade.getStatus());
+                for (int i = 0; i < 6; i++) {
+                    row.getCell(i).setCellStyle(cellStyle);
+                }
+            }
+
+            sheet.createFreezePane(0, 1);
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR);
+        }
     }
 
     private CourseStatisticsDto buildCourseStatistics(List<Grade> grades) {
@@ -289,17 +338,6 @@ public class GradeStatisticsService {
     private BigDecimal average(List<BigDecimal> values) {
         BigDecimal sum = values.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         return sum.divide(BigDecimal.valueOf(values.size()), SCALE_SCORE, RoundingMode.HALF_UP);
-    }
-
-    /** CSV 字段转义:包含逗号/引号/换行时用双引号包裹 */
-    private String csvField(String value) {
-        if (value == null) {
-            return "";
-        }
-        if (value.contains(",") || value.contains("\"") || value.contains("\r") || value.contains("\n")) {
-            return '"' + value.replace("\"", "\"\"") + '"';
-        }
-        return value;
     }
 
     private Map<Long, CourseBasicDto> loadCourses(Set<Long> courseIds) {

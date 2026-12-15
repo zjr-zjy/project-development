@@ -14,9 +14,15 @@ import com.fjut.jw.student.internal.repository.StudentRepository;
 import com.fjut.jw.student.internal.web.dto.ImportErrorDto;
 import com.fjut.jw.student.internal.web.dto.ImportResultDto;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -106,25 +112,48 @@ public class StudentImportService {
     }
 
     /**
-     * 生成导入模板(xlsx):表头 + 一行示例。
+     * 生成导入模板(xlsx):表头 + 一行示例,带留白布局。
+     * 列宽显式固定(1/256 字符单位):ECS 服务器无 AWT 字体时 autoSizeColumn 会塌陷成窄列,
+     * 固定宽度保证各列留白;表头加粗+浅灰底+居中,行高加大,首行冻结,便于查看填写。
      */
     public byte[] buildTemplate() {
         try (XSSFWorkbook workbook = new XSSFWorkbook();
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("学生导入模板");
+            // 每列固定宽度:与表头/示例内容长度匹配并预留留白
+            int[] widths = {18, 12, 8, 14, 14, 8, 8, 10, 16, 24, 12};
+            for (int i = 0; i < widths.length; i++) {
+                sheet.setColumnWidth(i, widths[i] * 256);
+            }
+
+            CellStyle headerStyle = workbook.createCellStyle();
+            Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            headerStyle.setAlignment(HorizontalAlignment.CENTER);
+            headerStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+
             Row header = sheet.createRow(0);
+            header.setHeightInPoints(22);
             for (int i = 0; i < HEADERS.length; i++) {
                 header.createCell(i).setCellValue(HEADERS[i]);
+                header.getCell(i).setCellStyle(headerStyle);
             }
+
+            CellStyle exampleStyle = workbook.createCellStyle();
+            exampleStyle.setVerticalAlignment(VerticalAlignment.CENTER);
             Row example = sheet.createRow(1);
+            example.setHeightInPoints(20);
             String[] exampleCells = {"S0101032024001", "张示例", "男", "网工2401", "网络工程", "01", "0103", "2024",
                     "13800000000", "example@school.edu", "2024-09-01"};
             for (int i = 0; i < exampleCells.length; i++) {
                 example.createCell(i).setCellValue(exampleCells[i]);
+                example.getCell(i).setCellStyle(exampleStyle);
             }
-            for (int i = 0; i < HEADERS.length; i++) {
-                sheet.autoSizeColumn(i);
-            }
+
+            sheet.createFreezePane(0, 1);
             workbook.write(out);
             return out.toByteArray();
         } catch (IOException e) {

@@ -254,15 +254,20 @@ class EnrollmentRosterTest {
         long courseA = findCourseIdByNo("CS940");
         enroll(studentSession, courseA);
 
-        // 管理员导出:CSV 含表头与学生行
+        // 管理员导出:xlsx 工作簿含表头与学生行(布局留白版)
         MvcResult result = mockMvc.perform(get("/api/enrollments/course/" + courseA + "/export")
                         .session(adminSession))
                 .andExpect(status().isOk())
                 .andReturn();
-        String csv = result.getResponse().getContentAsString();
-        assertThat(csv).contains("学号,姓名,班级,选课时间");
-        assertThat(csv).contains(studentNo);
-        assertThat(csv).contains("名单甲");
+        byte[] bytes = result.getResponse().getContentAsByteArray();
+        try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(bytes))) {
+            org.apache.poi.ss.usermodel.Sheet sheet = workbook.getSheetAt(0);
+            assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("学号");
+            assertThat(sheet.getRow(0).getCell(3).getStringCellValue()).isEqualTo("选课时间");
+            assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).isEqualTo(studentNo);
+            assertThat(sheet.getRow(1).getCell(1).getStringCellValue()).isEqualTo("名单甲");
+        }
 
         // 教师导出:403(导出仅管理员,setUp 创建的名单王老师,工号自动生成)
         String ownerNo = createdTeacherNos.get(0);

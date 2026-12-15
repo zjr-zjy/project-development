@@ -14,6 +14,15 @@ import com.fjut.jw.shared.common.ApiResponse;
 import com.fjut.jw.shared.common.PageResult;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -94,8 +103,8 @@ public class EnrollmentController {
     }
 
     /**
-     * 名单导出(FR-ENR-05,D-05):仅管理员,CSV(学号、姓名、班级、选课时间),记录审计日志;
-     * 单元格以 =、+、-、@ 开头时按文本转义,防止公式注入。
+     * 名单导出(FR-ENR-05,D-05):仅管理员,xlsx 文件流(学号、姓名、班级、选课时间),记录审计日志;
+     * 布局留白:固定列宽+表头加粗灰底居中+加大行高+首行冻结。
      */
     @GetMapping("/course/{courseId}/export")
     @PreAuthorize("hasRole('ADMIN')")
@@ -103,25 +112,51 @@ public class EnrollmentController {
     public void exportRoster(@PathVariable Long courseId, HttpServletResponse response) throws IOException {
         List<RosterItemDto> roster = enrollmentQueryService.courseRosterForExport(courseId);
         String courseNo = courseApi.getBasic(courseId).courseNo();
-        response.setContentType("text/csv;charset=UTF-8");
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         // 审查修复(L7):Content-Disposition 提供带课程编号的下载文件名
-        String fileName = URLEncoder.encode("选课名单-" + courseNo + ".csv", StandardCharsets.UTF_8);
+        String fileName = URLEncoder.encode("选课名单-" + courseNo + ".xlsx", StandardCharsets.UTF_8);
         response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + fileName);
-        StringBuilder csv = new StringBuilder();
-        // BOM 便于 Excel 识别 UTF-8 中文
-        csv.append('\uFEFF');
-        csv.append("学号,姓名,班级,选课时间\n");
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        for (RosterItemDto item : roster) {
-            csv.append(escapeCsv(item.studentNo())).append(',')
-                    .append(escapeCsv(item.studentName())).append(',')
-                    .append(escapeCsv(item.className())).append(',')
-                    .append(item.enrollTime() == null ? "" : item.enrollTime().format(fmt))
-                    .append('\n');
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("选课名单");
+            int[] widths = {18, 12, 24, 24};
+            for (int i = 0; i < widths.length; i++) {
+                sheet.setColumnWidth(i, widths[i] * 256);
+            }
+            CellStyle headerStyle = workbook.createCellStyle();
+            Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            headerStyle.setAlignment(HorizontalAlignment.CENTER);
+            headerStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+            CellStyle cellStyle = workbook.createCellStyle();
+            cellStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+
+            Row header = sheet.createRow(0);
+            header.setHeightInPoints(22);
+            String[] headers = {"学号", "姓名", "班级", "选课时间"};
+            for (int i = 0; i < headers.length; i++) {
+                header.createCell(i).setCellValue(headers[i]);
+                header.getCell(i).setCellStyle(headerStyle);
+            }
+
+            DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+            int rowIndex = 1;
+            for (RosterItemDto item : roster) {
+                Row row = sheet.createRow(rowIndex++);
+                row.setHeightInPoints(20);
+                row.createCell(0).setCellValue(item.studentNo());
+                row.createCell(1).setCellValue(item.studentName());
+                row.createCell(2).setCellValue(item.className());
+                row.createCell(3).setCellValue(item.enrollTime() == null ? "" : item.enrollTime().format(fmt));
+                for (int i = 0; i < 4; i++) {
+                    row.getCell(i).setCellStyle(cellStyle);
+                }
+            }
+            sheet.createFreezePane(0, 1);
+            workbook.write(response.getOutputStream());
         }
-        // ServletOutputStream.println 仅支持 ISO-8859-1,中文必须按 UTF-8 字节写出
-        response.getOutputStream().write(csv.toString().getBytes(StandardCharsets.UTF_8));
         response.getOutputStream().flush();
     }
 
@@ -140,23 +175,5 @@ public class EnrollmentController {
     @PostMapping("/{id}/drop")
     public ApiResponse<DropResultDto> drop(@PathVariable Long id) {
         return ApiResponse.ok(enrollmentService.drop(id));
-    }
-
-    /**
-     * CSV 转义(审查修复 L7):含逗号/引号/换行的值整体加引号并双写内部引号;
-     * 以 =、+、-、@ 开头的单元格前置单引号,防止公式注入。
-     */
-    private String escapeCsv(String value) {
-        if (value == null) {
-            return "";
-        }
-        String safe = value.replace("\"", "\"\"");
-        boolean needsQuote = safe.contains(",") || safe.contains("\"")
-                || safe.contains("\n") || safe.contains("\r");
-        if (safe.startsWith("=") || safe.startsWith("+") || safe.startsWith("-") || safe.startsWith("@")) {
-            safe = "'" + safe;
-            needsQuote = true;
-        }
-        return needsQuote ? "\"" + safe + "\"" : safe;
     }
 }

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { BarChartOutlined, DownloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
 import { listCourses } from '../../api/course'
-import { adminModifyGrade, adminQueryGrades, exportGradesCsv } from '../../api/grade'
+import { adminModifyGrade, adminQueryGrades, exportGradesXlsx } from '../../api/grade'
 
 /**
  * 成绩管理查询(E-10,FR-GRD-02/03):班级/课程/学期/关键字/状态组合查询、
@@ -165,7 +165,7 @@ async function onExport() {
   }
   exporting.value = true
   try {
-    await exportGradesCsv(String(filters.courseId).trim(), filters.courseId)
+    await exportGradesXlsx(String(filters.courseId).trim(), filters.courseId)
     message.success('成绩单已导出')
   } catch {
     // 错误提示由 axios 拦截器统一处理
