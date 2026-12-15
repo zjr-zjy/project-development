@@ -43,7 +43,7 @@ async function onFinish() {
   <div class="login-page">
     <div class="login-card">
       <div class="brand">
-        <div class="brand-mark">教</div>
+        <div class="brand-mark">FJUT</div>
         <h1>学校教务管理系统</h1>
       </div>
       <a-form :model="form" layout="vertical" @finish="onFinish">
@@ -115,14 +115,15 @@ async function onFinish() {
 }
 
 .brand-mark {
-  width: 52px;
+  width: 76px;
   height: 52px;
   margin: 0 auto 12px;
   border-radius: 14px;
   background: #2f54eb;
   color: #fff;
-  font-size: 28px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 1px;
   line-height: 52px;
 }
 
