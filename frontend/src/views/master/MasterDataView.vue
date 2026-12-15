@@ -5,12 +5,16 @@ import { PlusOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import {
   createCollege,
   createMajor,
+  createSemester,
   deleteCollege,
   deleteMajor,
+  deleteSemester,
   listColleges,
   listMajors,
+  listSemesters,
   updateCollege,
   updateMajor,
+  updateSemester,
 } from '../../api/master'
 import {
   createSemesterConfig,
@@ -88,6 +92,151 @@ const majorColumns = [
   { title: '操作', key: 'action', width: 150 },
 ]
 
+// ===== 学期主数据(2026-12-15 走查拍板并入主数据页"学期维护"Tab,呼应学期配置 Tab 的预留文案):
+// 起止日期/教学周/停课周完整 CRUD;编辑字段范围经拍板=名称/起止日期/教学周数/停课周次,
+// examStartWeek 自动取教学周+1、isCurrent 编辑时保持原值(UI 不暴露,接口必填字段)
+const semLoading = ref(false)
+const semRows = ref([])
+const semPagination = reactive({
+  current: 1,
+  pageSize: 10,
+  total: 0,
+  showSizeChanger: true,
+  showTotal: (total) => `共 ${total} 条`,
+})
+const semColumns = [
+  { title: '学期码', dataIndex: 'semesterCode', width: 140 },
+  { title: '名称', dataIndex: 'name' },
+  { title: '起始日期', dataIndex: 'startDate', width: 120 },
+  { title: '结束日期', dataIndex: 'endDate', width: 120 },
+  { title: '教学周数', dataIndex: 'teachingWeeks', width: 100 },
+  { title: '停课周次', dataIndex: 'breakWeeks', width: 100 },
+  { title: '当前学期', key: 'current', width: 100 },
+  { title: '操作', key: 'action', width: 150 },
+]
+const semOpen = ref(false)
+const semMode = ref('create')
+const semSaving = ref(false)
+const semTarget = ref(null)
+const semFormRef = ref()
+const semForm = reactive({ semesterCode: '', name: '', dateRange: [], teachingWeeks: 16, breakWeeks: '' })
+const semRules = {
+  semesterCode: [
+    { required: true, message: '请输入学期码' },
+    { pattern: /^\d{4}-\d{4}-[12]$/, message: '学期码须为完整学年式,如 2026-2027-1' },
+  ],
+  name: [
+    { required: true, message: '请输入学期名称' },
+    { max: 100, message: '名称长度不能超过100' },
+  ],
+  dateRange: [{ required: true, message: '请选择学期起止日期' }],
+  teachingWeeks: [{ required: true, message: '请填写教学周数' }],
+}
+
+async function fetchSemesters() {
+  semLoading.value = true
+  try {
+    const data = await listSemesters({ page: semPagination.current, size: semPagination.pageSize })
+    semRows.value = data.items || []
+    semPagination.total = data.total || 0
+  } catch {
+    // 拦截器统一提示
+  } finally {
+    semLoading.value = false
+  }
+}
+
+function handleSemTableChange(page) {
+  semPagination.current = page.current
+  semPagination.pageSize = page.pageSize
+  fetchSemesters()
+}
+
+function openSemCreate() {
+  semMode.value = 'create'
+  semTarget.value = null
+  semForm.semesterCode = ''
+  semForm.name = ''
+  semForm.dateRange = []
+  semForm.teachingWeeks = 16
+  semForm.breakWeeks = ''
+  semOpen.value = true
+}
+
+function openSemEdit(record) {
+  semMode.value = 'edit'
+  semTarget.value = record
+  semForm.semesterCode = record.semesterCode
+  semForm.name = record.name
+  // 起止日期为 ISO 字符串,直接以 [start, end] 回填区间选择器(valueFormat=YYYY-MM-DD)
+  semForm.dateRange = [record.startDate, record.endDate]
+  semForm.teachingWeeks = record.teachingWeeks
+  semForm.breakWeeks = record.breakWeeks || ''
+  semOpen.value = true
+}
+
+async function submitSem() {
+  try {
+    await semFormRef.value.validate()
+  } catch {
+    return
+  }
+  const [startDate, endDate] = semForm.dateRange || []
+  if (!startDate || !endDate) {
+    message.warning('请选择学期起止日期')
+    return
+  }
+  // ISO 日期字符串字典序即日期序,前端先拦后端 CHECK 约束兜底
+  if (endDate <= startDate) {
+    message.warning('结束日期须晚于起始日期')
+    return
+  }
+  const weeks = Number(semForm.teachingWeeks)
+  const payload = {
+    name: semForm.name,
+    startDate,
+    endDate,
+    teachingWeeks: weeks,
+    examStartWeek: weeks + 1,
+    breakWeeks: (semForm.breakWeeks || '').trim() || null,
+    isCurrent: semMode.value === 'edit' ? Boolean(semTarget.value.current) : false,
+  }
+  semSaving.value = true
+  try {
+    if (semMode.value === 'edit') {
+      await updateSemester(semTarget.value.id, payload)
+      message.success('学期已更新')
+    } else {
+      await createSemester({ ...payload, semesterCode: semForm.semesterCode })
+      message.success('学期已创建')
+    }
+    semOpen.value = false
+    fetchSemesters()
+  } catch {
+    // 拦截器统一提示(学期码重复/周次越界/引用保护等)
+  } finally {
+    semSaving.value = false
+  }
+}
+
+function confirmDeleteSemester(record) {
+  Modal.confirm({
+    title: '确认删除学期?',
+    content: `${record.semesterCode} ${record.name}。存在课程/排课/申请引用时将被拒绝。`,
+    okText: '删除',
+    okType: 'danger',
+    onOk: async () => {
+      try {
+        await deleteSemester(record.id)
+        message.success('学期已删除')
+        fetchSemesters()
+      } catch {
+        // 拦截器统一提示
+      }
+    },
+  })
+}
+
 // ===== 学期配置(2026-12-12 拍板并入主数据页第 3 Tab;节次映射可按学院差异化,初始状态一致) =====
 const configLoading = ref(false)
 const configRows = ref([])
@@ -137,6 +286,7 @@ const collegeNameById = computed(() => {
 onMounted(() => {
   fetchColleges()
   fetchMajors()
+  fetchSemesters()
   fetchConfigs()
 })
 
@@ -482,11 +632,45 @@ function confirmDeleteConfig(record) {
             </template>
           </a-table>
         </a-tab-pane>
+        <a-tab-pane key="semesters" tab="学期维护">
+          <div class="toolbar">
+            <a-button type="primary" @click="openSemCreate">
+              <template #icon><PlusOutlined /></template>
+              新增学期
+            </a-button>
+            <a-button @click="fetchSemesters">
+              <template #icon><ReloadOutlined /></template>
+              刷新
+            </a-button>
+            <div class="spacer" />
+            <span class="tip">
+              学期起止日期与教学周驱动空教室查询换算、排课周次与课表渲染;当前学期全表唯一,由后端自动切换。
+            </span>
+          </div>
+          <a-table :columns="semColumns" :data-source="semRows" :loading="semLoading" row-key="id"
+            :pagination="semPagination" @change="handleSemTableChange" size="middle">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'current'">
+                <a-tag v-if="record.current" color="green">当前学期</a-tag>
+                <span v-else>-</span>
+              </template>
+              <template v-else-if="column.key === 'breakWeeks'">
+                {{ record.breakWeeks || '-' }}
+              </template>
+              <template v-else-if="column.key === 'action'">
+                <a-space>
+                  <a-button size="small" type="link" @click="openSemEdit(record)">编辑</a-button>
+                  <a-button size="small" type="link" danger @click="confirmDeleteSemester(record)">删除</a-button>
+                </a-space>
+              </template>
+            </template>
+          </a-table>
+        </a-tab-pane>
         <a-tab-pane key="semesterConfigs" tab="学期配置">
           <div class="toolbar">
             <span class="tip">
               学期节次时间映射驱动课表渲染与排课校验;全局默认行全学院共用,可按学院创建覆盖映射(初始均为默认 10 节)。
-              学期主数据(起止日期/教学周)到「主数据-学期维护」或后端维护,学期码须已存在。
+              学期起止日期/教学周到「学期维护」Tab 维护,学期码须已存在。
             </span>
             <div class="spacer" />
             <a-button type="primary" @click="openConfigCreate">新增学期配置</a-button>
@@ -597,6 +781,31 @@ function confirmDeleteConfig(record) {
           <a-select v-model:value="majorForm.collegeId" :options="collegeOptions" placeholder="选择学院" />
         </a-form-item>
       </a-form>
+    </a-modal>
+    <!-- 学期维护:新增/编辑共用弹窗;学期码创建后不可修改(编辑态禁用);
+         编辑字段范围经拍板=名称/起止日期/教学周数/停课周次,考试周自动=教学周+1,当前学期保持原值 -->
+    <a-modal v-model:open="semOpen" :title="semMode === 'edit' ? '编辑学期' : '新增学期'" ok-text="保存" cancel-text="取消"
+      :confirm-loading="semSaving" @ok="submitSem">
+      <a-form ref="semFormRef" layout="vertical" :model="semForm" :rules="semRules">
+        <a-form-item label="学期码" name="semesterCode">
+          <a-input v-model:value="semForm.semesterCode" :disabled="semMode === 'edit'"
+            placeholder="完整学年式,如 2026-2027-1" />
+        </a-form-item>
+        <a-form-item label="学期名称" name="name">
+          <a-input v-model:value="semForm.name" placeholder="如 2026-2027学年 第1学期" />
+        </a-form-item>
+        <a-form-item label="学期起止日期" name="dateRange">
+          <a-range-picker v-model:value="semForm.dateRange" value-format="YYYY-MM-DD" style="width: 100%" />
+        </a-form-item>
+        <a-form-item label="教学周数" name="teachingWeeks">
+          <a-input-number v-model:value="semForm.teachingWeeks" :min="1" :max="30" style="width: 160px" />
+        </a-form-item>
+        <a-form-item label="停课周次(可选)" name="breakWeeks">
+          <a-input v-model:value="semForm.breakWeeks" placeholder="逗号分隔周次,如 10,11" />
+        </a-form-item>
+      </a-form>
+      <a-alert type="info" show-icon
+        message="考试周起始自动为教学周数+1;起始日期建议为周一(空教室查询按第 1 周周一换算具体日期);结束日期须晚于起始日期。" />
     </a-modal>
   </div>
 </template>

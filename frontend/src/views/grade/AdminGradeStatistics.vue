@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { SearchOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
-import { listCourses } from '../../api/course'
+import { listCourses, listTeachingCourses } from '../../api/course'
 import { listTeacherOptions } from '../../api/teacher'
 import {
   getClassStatistics,
@@ -28,7 +28,8 @@ const courses = ref([])
 const stats = ref(null)
 const statsLoading = ref(false)
 const form = reactive({
-  courseId: route.query.courseId ? String(route.query.courseId) : '',
+  // 空态用 undefined 而非空串:antd select 的 value 为空串时 placeholder 不渲染(2026-12-15 修正)
+  courseId: route.query.courseId ? String(route.query.courseId) : undefined,
   // 班级/学期由用户输入,不硬编码具体班级(避免演示环境数据误导);带 semester 跳转时自动回填
   semester: route.query.semester ? String(route.query.semester) : '',
   className: '',
@@ -124,9 +125,17 @@ onMounted(async () => {
     loadDefaultRatio()
     teachers.value = await listTeacherOptions().catch(() => [])
   }
-  courses.value = await listCourses({ page: 1, size: 100 })
-    .then((data) => data.items || [])
-    .catch(() => [])
+  // 课程下拉按角色分流(2026-12-15 走查拍板):教师仅列本人任教课程(/courses/teaching,后端归属校验兜底),
+  // 管理员保持全量;教师无任教课程时下拉为空,由模板提示
+  if (isAdmin.value) {
+    courses.value = await listCourses({ page: 1, size: 100 })
+      .then((data) => data.items || [])
+      .catch(() => [])
+  } else {
+    courses.value = await listTeachingCourses({ page: 1, size: 100 })
+      .then((data) => data.items || [])
+      .catch(() => [])
+  }
   if (form.courseId) {
     fetchCourseStats()
   }
@@ -262,8 +271,15 @@ function format(value) {
           show-search
           option-filter-prop="label"
           style="width: 340px"
-          placeholder="选择课程"
+          :placeholder="isAdmin ? '选择课程' : '选择本人任教课程'"
           :options="courses.map((c) => ({ value: c.id, label: `${c.courseNo} ${c.name}(${c.semester})` }))"
+        />
+        <a-alert
+          v-if="!isAdmin && courses.length === 0"
+          type="info"
+          show-icon
+          class="tip"
+          message="暂无本人任教课程:课程统计仅支持查看自己任教的课程,请先确认任课安排已发布。"
         />
         <a-button type="primary" @click="fetchCourseStats">
           <template #icon><SearchOutlined /></template>
