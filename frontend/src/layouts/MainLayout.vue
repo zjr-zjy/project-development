@@ -113,7 +113,7 @@ function confirmLogout() {
   <a-layout class="layout">
     <a-layout-sider v-model:collapsed="collapsed" collapsible theme="dark" :width="220" class="sider">
       <div class="logo">
-        <span class="logo-mark">教</span>
+        <span class="logo-mark">FJUT</span>
         <span v-if="!collapsed" class="logo-text">教务管理系统</span>
       </div>
       <a-menu
@@ -195,13 +195,16 @@ function confirmLogout() {
 }
 
 .logo-mark {
-  width: 28px;
+  width: 44px;
   height: 28px;
-  border-radius: 8px;
-  background: #2f54eb;
+  border-radius: 6px;
+  background: #40a9ff;
   text-align: center;
   line-height: 28px;
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #fff;
   flex-shrink: 0;
 }
 
