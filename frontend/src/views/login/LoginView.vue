@@ -95,7 +95,8 @@ async function onFinish() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #1d39c4 0%, #2f54eb 45%, #597ef7 100%);
+  /* 登录页背景:校园风景图(2026-12-15 走查反馈,替换原蓝色渐变),cover 铺满全屏 */
+  background: url('/campus.jpg') center center / cover no-repeat fixed;
   padding: 24px;
 }
 
