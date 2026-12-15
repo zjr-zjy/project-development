@@ -67,14 +67,14 @@ const menuItems = computed(() => {
   if (store.user?.role === 'TEACHER' && !items.some((item) => item.path === '/teaching/courses')) {
     items.push({ path: '/teaching/courses', label: '任教课程', icon: ReadOutlined })
   }
-  // 空教室查询入口(C-14):全角色本地追加,不依赖后端菜单契约变更
+  // 空教室查询入口(C-14):全角色本地追加,不依赖后端菜单契约变更(icon 必带,否则收起态截断)
   if (!items.some((item) => item.path === '/free-venues')) {
-    items.push({ path: '/free-venues', label: '空教室查询' })
+    items.push({ path: '/free-venues', label: '空教室查询', icon: SearchOutlined })
   }
   // 学期配置入口(2026-12-12 拍板):并入主数据页第 3 Tab,独立菜单移除
   // 我的课表入口(C-12):管理员本地追加,按学号代查学生课表
   if (store.user?.role === 'ADMIN' && !items.some((item) => item.path === '/my-timetable')) {
-    items.push({ path: '/my-timetable', label: '我的课表' })
+    items.push({ path: '/my-timetable', label: '我的课表', icon: CalendarOutlined })
   }
   return items
 })
@@ -125,7 +125,9 @@ function confirmLogout() {
       >
         <a-menu-item v-for="item in menuItems" :key="item.path">
           <template #icon>
-            <component :is="item.icon" />
+            <component v-if="item.icon" :is="item.icon" />
+            <!-- 兜底:无图标的菜单项收起时显示功能名首字,避免截断文字(2026-12-15 拍板) -->
+            <span v-else class="icon-fallback">{{ item.label.charAt(0) }}</span>
           </template>
           {{ item.label }}
         </a-menu-item>
@@ -212,6 +214,15 @@ function confirmLogout() {
 /* 底部折叠触发条(48px)是绝对定位,菜单内容预留空间防止收起/滚动时遮挡末项文字 */
 .sider-menu {
   padding-bottom: 56px;
+}
+
+/* 无图标菜单项收起态的首字兜底徽标:占位与 antd 图标等宽对齐 */
+.icon-fallback {
+  display: inline-block;
+  width: 14px;
+  text-align: center;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .header {
