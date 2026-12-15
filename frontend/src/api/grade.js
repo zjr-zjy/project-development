@@ -66,17 +66,19 @@ export function setDefaultRatio(weights) {
 }
 
 /**
- * 成绩单导出(仅管理员):blob 下载,UTF-8 BOM 由后端生成,便于 Excel 直接打开。
+ * 成绩单导出(仅管理员):blob 下载,xlsx 工作簿(带布局留白),便于 Excel 直接打开。
  */
-export async function exportGradesCsv(courseId, courseNo) {
+export async function exportGradesXlsx(courseId, courseNo) {
   const response = await request.get(`/grades/course/${courseId}/export`, {
     responseType: 'blob',
   })
-  const blob = new Blob([response], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob([response], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
   const url = window.URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `成绩单-${courseNo || courseId}.csv`
+  link.download = `成绩单-${courseNo || courseId}.xlsx`
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)

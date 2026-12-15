@@ -159,22 +159,23 @@ public class GradeController {
     }
 
     /**
-     * 成绩单导出(E-09,FR-GRD-03):仅管理员,CSV 文件流(学号/姓名/班级/成绩/绩点/状态),
-     * UTF-8 带 BOM 便于 Excel 打开;导出审计由 @Audited 记录。
+     * 成绩单导出(E-09,FR-GRD-03):仅管理员,xlsx 文件流(学号/姓名/班级/成绩/绩点/状态),
+     * 布局留白(固定列宽+表头样式+冻结首行);导出审计由 @Audited 记录。
      */
     @GetMapping("/course/{courseId}/export")
     @PreAuthorize("hasRole('ADMIN')")
     @Audited(action = "GRADE_EXPORT", objectType = "COURSE", objectId = "#courseId")
     public org.springframework.http.ResponseEntity<byte[]> exportCourse(@PathVariable Long courseId) {
-        byte[] csv = gradeStatisticsService.exportCourseCsv(
+        byte[] workbook = gradeStatisticsService.exportCourseWorkbook(
                 courseId, currentUserService.requireRole(Role.ADMIN));
         // 下载文件名中文化(界面英文清理):RFC 5987 编码,对齐选课名单导出先例
         String fileName = java.net.URLEncoder.encode(
-                "课程成绩单_" + courseId + ".csv", java.nio.charset.StandardCharsets.UTF_8);
+                "课程成绩单_" + courseId + ".xlsx", java.nio.charset.StandardCharsets.UTF_8);
         return org.springframework.http.ResponseEntity.ok()
                 .header("Content-Disposition", "attachment; filename*=UTF-8''" + fileName)
-                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"))
-                .body(csv);
+                .header("Content-Type",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                .body(workbook);
     }
 
     /**

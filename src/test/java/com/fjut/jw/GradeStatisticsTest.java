@@ -300,18 +300,43 @@ class GradeStatisticsTest {
     }
 
     @Test
-    void export_csv_adminOnly_withAudit() throws Exception {
+    void export_xlsx_adminOnly_withAudit() throws Exception {
         MvcResult result = mockMvc.perform(get("/api/grades/course/" + courseId1 + "/export")
                         .session(adminSession))
                 .andExpect(status().isOk())
                 .andReturn();
-        String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(body).startsWith("\uFEFF");
-        assertThat(body).contains("学号,姓名,班级,成绩,绩点,状态");
-        assertThat(body).contains(s1No + ",统计甲,网工2401,92.00,4.00,已录入");
-        assertThat(body).contains(s4No + ",统计丁,网工2401,,,缺考");
-        // 名单外学生的成绩不导出
-        assertThat(body).doesNotContain(s6No);
+        byte[] bytes = result.getResponse().getContentAsByteArray();
+        try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(bytes))) {
+            org.apache.poi.ss.usermodel.Sheet sheet = workbook.getSheetAt(0);
+            assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("学号");
+            assertThat(sheet.getRow(0).getCell(5).getStringCellValue()).isEqualTo("状态");
+            // 名单按学号排序:s1 已录入 92/4.0,s4 缺考无成绩绩点;行序无关断言
+            boolean enteredRowFound = false;
+            boolean absentRowFound = false;
+            java.util.Set<String> nos = new java.util.HashSet<>();
+            for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+                org.apache.poi.ss.usermodel.Row row = sheet.getRow(i);
+                String no = row.getCell(0).getStringCellValue();
+                nos.add(no);
+                if (no.equals(s1No)) {
+                    enteredRowFound = true;
+                    assertThat(row.getCell(1).getStringCellValue()).isEqualTo("统计甲");
+                    assertThat(row.getCell(3).getStringCellValue()).isEqualTo("92.00");
+                    assertThat(row.getCell(4).getStringCellValue()).isEqualTo("4.00");
+                    assertThat(row.getCell(5).getStringCellValue()).isEqualTo("已录入");
+                }
+                if (no.equals(s4No)) {
+                    absentRowFound = true;
+                    assertThat(row.getCell(3).getStringCellValue()).isEmpty();
+                    assertThat(row.getCell(5).getStringCellValue()).isEqualTo("缺考");
+                }
+            }
+            assertThat(enteredRowFound).isTrue();
+            assertThat(absentRowFound).isTrue();
+            // 名单外学生的成绩不导出
+            assertThat(nos).doesNotContain(s6No);
+        }
 
         Long auditRows = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM audit_log WHERE action = 'GRADE_EXPORT'", Long.class);

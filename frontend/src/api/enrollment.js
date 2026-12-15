@@ -46,17 +46,19 @@ export function listCourseRoster(courseId, params) {
 }
 
 /**
- * 名单导出(仅管理员):blob 下载,文件名从 Content-Disposition 解析,缺省按课程编号命名。
+ * 名单导出(仅管理员):blob 下载,xlsx 工作簿(带布局留白),文件名从 Content-Disposition 解析,缺省按课程编号命名。
  */
 export async function exportCourseRoster(courseId, courseNo) {
   const response = await request.get(`/enrollments/course/${courseId}/export`, {
     responseType: 'blob',
   })
-  const blob = new Blob([response], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob([response], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
   const url = window.URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `选课名单-${courseNo || courseId}.csv`
+  link.download = `选课名单-${courseNo || courseId}.xlsx`
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
