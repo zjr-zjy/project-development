@@ -51,7 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ④Y 场地预约写占用账本→同槽二次预约副作用冲突 7005 回滚→C 撤销置 CANCELLED(仅原申请人可撤);
  * ⑤调课副作用三层冲突 4008 →审核整体回滚 7005、申请保持待审核、排课行不变(无悬空态防护);
  * ⑥R 成绩返回通过后 published_at 清空、学生查询即时不可见。
- * 隔离段:学期 2099-2096-x / 学号 2099300xx / 教师 T0113x / 课程 LE6xx / 用户名 le6_*,幂等可重跑。
+ * 隔离段:学期 2099-2096-x / 学号 2099300xx / 教师工号自动生成(按清理列表回收) / 课程 LE6xx / 用户名 le6_*,幂等可重跑。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -104,18 +104,25 @@ class Phase2IntegrationTest {
     private UserAccountRepository accountRepository;
     @Autowired
     private CollegeApi collegeApi;
+    @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
 
     private MockHttpSession adminSession;
     private MockHttpSession teacherASession;
     private MockHttpSession teacherBSession;
     private MockHttpSession studentASession;
     private long college01Id;
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
+    /** 本类生成工号前缀(T+01+首专业号+2026),孤儿残留清理用 */
+    private String generatedNoPrefix;
     private long teacherAId;
     private long teacherBId;
     private long studentAId;
     private final List<String> createdAppIds = new ArrayList<>();
     private final List<Long> createdCourseIds = new ArrayList<>();
     private final List<Long> createdEnrollmentIds = new ArrayList<>();
+    private final List<String> createdTeacherNos = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -131,11 +138,14 @@ class Phase2IntegrationTest {
         college01Id = Long.parseLong(collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo()))
                 .findFirst().orElseThrow().id());
+        csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
         teacherAId = createTeacher(TEACHER_A, "集成王老师");
         teacherBId = createTeacher(TEACHER_B, "集成李老师");
         studentAId = createStudent();
-        teacherASession = login(TEACHER_A, TEACHER_A);
-        teacherBSession = login(TEACHER_B, TEACHER_B);
+        String teacherANo = teacherRepository.findById(teacherAId).orElseThrow().getTeacherNo();
+        String teacherBNo = teacherRepository.findById(teacherBId).orElseThrow().getTeacherNo();
+        teacherASession = login(teacherANo, teacherANo.substring(Math.max(0, teacherANo.length() - 6)));
+        teacherBSession = login(teacherBNo, teacherBNo.substring(Math.max(0, teacherBNo.length() - 6)));
         studentASession = login(STU_A_NO, "Passw0rd");
     }
 
@@ -313,8 +323,12 @@ class Phase2IntegrationTest {
     // ---------- 造数与辅助 ----------
 
     private void cleanLeftover() {
-        // 申请与占用账本:按测试教师精确清理(共享库禁全表删)
-        List<String> applicantNos = List.of(TEACHER_A, TEACHER_B);
+        if (generatedNoPrefix == null) {
+            generatedNoPrefix = "T01" + majorApi.listByCollegeNo("01").stream()
+                    .findFirst().orElseThrow().majorNo() + "2026";
+        }
+        // 申请与占用账本:按测试教师精确清理(共享库禁全表删;applicant_id 即教师工号)
+        List<String> applicantNos = createdTeacherNos;
         List<String> appIds = applicationRepository.findAll().stream()
                 .filter(a -> applicantNos.contains(a.getApplicantId()))
                 .map(Application::getAppId)
@@ -350,14 +364,24 @@ class Phase2IntegrationTest {
         studentRepository.findAll().stream()
                 .filter(s -> STU_A_NO.equals(s.getStudentNo()))
                 .forEach(studentRepository::delete);
+        // 生成工号孤儿清理:异常中断残留的 teacher 行与关联账户按前缀回收,保证幂等可重跑
         teacherRepository.findAll().stream()
-                .filter(t -> List.of(TEACHER_A, TEACHER_B).contains(t.getTeacherNo()))
+                .filter(t -> t.getTeacherNo().startsWith(generatedNoPrefix))
                 .forEach(teacherRepository::delete);
-        List.of(STU_A_NO, TEACHER_A, TEACHER_B, "le6_admin").forEach(username ->
+        accountRepository.findAll().stream()
+                .filter(a -> a.getUsername().startsWith(generatedNoPrefix))
+                .forEach(accountRepository::delete);
+        teacherRepository.findAll().stream()
+                .filter(t -> createdTeacherNos.contains(t.getTeacherNo()))
+                .forEach(teacherRepository::delete);
+        List.of(STU_A_NO, "le6_admin").forEach(username ->
+                accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
+        createdTeacherNos.forEach(username ->
                 accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
         createdAppIds.clear();
         createdCourseIds.clear();
         createdEnrollmentIds.clear();
+        createdTeacherNos.clear();
     }
 
     private void createSemesterMaster() {
@@ -376,13 +400,17 @@ class Phase2IntegrationTest {
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":" + college01Id + "}")
+                        .content("{\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"collegeId\":" + college01Id
+                                + ",\"majorId\":" + csMajorId + ",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于登录与清理
+        createdTeacherNos.add(teacherRepository.findById(id).orElseThrow().getTeacherNo());
+        return id;
     }
 
     private long createStudent() {

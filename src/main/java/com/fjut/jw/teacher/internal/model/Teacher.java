@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -42,6 +43,14 @@ public class Teacher {
     /** 所属学院关联(college.id);存量按院系名回填,新数据自 B-12 教师学院归属 API 起强制(B-10) */
     @Column(name = "college_id")
     private Long collegeId;
+
+    /** 所属专业关联(major.id);自动生成工号的新教师必填,显式工号造数(V7010 前)可为空 */
+    @Column(name = "major_id")
+    private Long majorId;
+
+    /** 入职时间;参与自动工号生成(取年份),新教师必填,存量为空 */
+    @Column(name = "hire_date")
+    private LocalDate hireDate;
 
     /** 任教范围或专业方向说明,首期文本 */
     @Column(length = 200)
@@ -114,6 +123,22 @@ public class Teacher {
 
     public void setCollegeId(Long collegeId) {
         this.collegeId = collegeId;
+    }
+
+    public Long getMajorId() {
+        return majorId;
+    }
+
+    public void setMajorId(Long majorId) {
+        this.majorId = majorId;
+    }
+
+    public LocalDate getHireDate() {
+        return hireDate;
+    }
+
+    public void setHireDate(LocalDate hireDate) {
+        this.hireDate = hireDate;
     }
 
     public String getQualification() {

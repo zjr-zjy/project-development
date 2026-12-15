@@ -1,6 +1,7 @@
 <template>
   <a-card :bordered="false">
-    <a-form layout="inline" class="query-form">
+    <div class="sticky-block" ref="stickyBlock">
+      <a-form layout="inline" class="query-form">
       <a-form-item label="学期">
         <a-select
           v-model:value="form.semester"
@@ -55,14 +56,15 @@
         <a-button type="primary" :loading="loading" @click="search">查询空教室</a-button>
         <a-button style="margin-left: 8px" @click="resetForm">重置</a-button>
       </a-form-item>
-    </a-form>
+      </a-form>
 
-    <a-alert
-      class="tip"
-      type="info"
-      show-icon
-      message="选齐学期/星期/节次/周次后自动查询全部空教室;校区/楼栋/类型/容量每选一项在结果上即时收窄。查询逻辑:全部可用场地减去该学期该星期该节次且周次相交的已排课占用,与排课校验口径一致(仅返回可用状态场地)。"
-    />
+      <a-alert
+        class="tip"
+        type="info"
+        show-icon
+        message="选齐学期/星期/节次/周次后自动查询全部空教室;校区/楼栋/类型/容量每选一项在结果上即时收窄。查询逻辑:全部可用场地减去该学期该星期该节次且周次相交的已排课占用,与排课校验口径一致(仅返回可用状态场地)。"
+      />
+    </div>
 
     <a-table
       row-key="venueId"
@@ -71,7 +73,7 @@
       :loading="loading"
       :pagination="pagination"
       :scroll="{ x: 700 }"
-      :sticky="{ offsetHeader: 152 }"
+      :sticky="{ offsetHeader: stickyOffset }"
       @change="handleTableChange"
     >
       <template #bodyCell="{ column, record }">
@@ -92,7 +94,7 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed, watch } from 'vue'
+import { reactive, ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { availableVenues } from '../../api/schedule'
 import { getSemesterConfig } from '../../api/semesterConfig'
@@ -146,6 +148,19 @@ const typeOptions = [
 ]
 
 const loading = ref(false)
+
+// 表头吸顶位置动态跟随固定块实际高度(提示框换行数随窗口宽度变化,固定偏移会露出数据行)
+const stickyBlock = ref<HTMLElement | null>(null)
+const stickyOffset = ref(228)
+onMounted(() => {
+  const el = stickyBlock.value
+  if (!el) return
+  const update = () => {
+    stickyOffset.value = 64 + Math.round(el.getBoundingClientRect().height)
+  }
+  update()
+  new ResizeObserver(update).observe(el)
+})
 const rows = ref([])
 const router = useRouter()
 const userStore = useUserStore()
@@ -337,11 +352,19 @@ async function goBook(record) {
   row-gap: 8px;
 }
 
+/* E-16 走查拍板:筛选区+提示框整块固定(页面标题已在 MainLayout header 内固定;本页无卡片头) */
+.sticky-block {
+  position: sticky;
+  top: 64px;
+  z-index: 30;
+  background: #fff;
+  padding-bottom: 16px;
+}
 .range-sep {
   margin: 0 4px;
 }
 
 .tip {
-  margin: 12px 0 16px;
+  margin: 12px 0 0;
 }
 </style>

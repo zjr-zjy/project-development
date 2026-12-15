@@ -63,6 +63,12 @@ class IntegrationChainTest {
     /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
     private String csCollegeId;
 
+    @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
+
         @Autowired
     private MockMvc mockMvc;
 
@@ -139,6 +145,7 @@ class IntegrationChainTest {
     @Test
     void fullChain_enroll_init_entry_publish_query_dropLocked() throws Exception {
         long teacherId = createTeacher("T01951", "链路王老师");
+        String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         long courseId = createOpenCourse("LE9001", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248950001", "链路甲");
 
@@ -159,7 +166,7 @@ class IntegrationChainTest {
 
         // (2) 成绩初始化:D-06 事件在事务提交后同步投递,E-03 真实监听器幂等建"待录入"成绩;
         //     事件行簿记为成功,教师名单可查到该学生且带 gradeId(整条 D→E 链路经真实 Bean 贯通)
-        MvcResult roster = mockMvc.perform(get("/api/grades/course/" + courseId).session(teacherSession("T01951")))
+        MvcResult roster = mockMvc.perform(get("/api/grades/course/" + courseId).session(teacherSession(teacherNo)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.items.length()").value(1))
@@ -186,7 +193,7 @@ class IntegrationChainTest {
 
         // (3) 教师批量录入:88.5 → 绩点 (88.5-50)/10 = 3.85,留痕录入人与时间
         mockMvc.perform(put("/api/grades/course/" + courseId + "/batch")
-                        .session(teacherSession("T01951"))
+                        .session(teacherSession(teacherNo))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"items\":[{\"gradeId\":\"" + gradeId
                                 + "\",\"score\":88.5,\"updatedAt\":\"" + updatedAt + "\"}]}")
@@ -204,7 +211,7 @@ class IntegrationChainTest {
 
         // (4) 发布:录入期校验通过 + 名单完整性通过,published_at 写入且状态保留原值,审计落库
         mockMvc.perform(post("/api/grades/course/" + courseId + "/publish")
-                        .session(teacherSession("T01951"))
+                        .session(teacherSession(teacherNo))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -259,6 +266,7 @@ class IntegrationChainTest {
     @Test
     void drop_allowedWhilePendingEntry_thenReenrollReusesRow() throws Exception {
         long teacherId = createTeacher("T01952", "链路李老师");
+        String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         long courseId = createOpenCourse("LE9002", 60, teacherId);
         MockHttpSession student = createAndLoginStudent("3248950002", "链路乙");
 
@@ -311,7 +319,7 @@ class IntegrationChainTest {
                 .isEqualTo("待录入");
 
         // 教师名单仍只显示该学生一条,带原 gradeId
-        mockMvc.perform(get("/api/grades/course/" + courseId).session(teacherSession("T01952")))
+        mockMvc.perform(get("/api/grades/course/" + courseId).session(teacherSession(teacherNo)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].enrollmentId").value(String.valueOf(enrollmentId)));
@@ -332,23 +340,30 @@ class IntegrationChainTest {
     }
 
     private long createTeacher(String teacherNo, String name) throws Exception {
-        teacherNos.add(teacherNo);
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         }
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
+        }
                 MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        usernames.add(teacherNo);
-        return Long.parseLong(JsonPath.read(
+        long id = Long.parseLong(JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于登录与清理
+        String generatedNo = teacherRepository.findById(id).orElseThrow().getTeacherNo();
+        teacherNos.add(generatedNo);
+        usernames.add(generatedNo);
+        return id;
     }
 
     private long createOpenCourse(String courseNo, int capacity, long teacherId) throws Exception {

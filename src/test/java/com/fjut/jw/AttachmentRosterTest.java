@@ -13,6 +13,8 @@ import com.fjut.jw.shared.internal.model.UserAccount;
 import com.fjut.jw.shared.internal.repository.UserAccountRepository;
 import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.student.CollegeApi;
+import com.fjut.jw.student.MajorApi;
+import com.fjut.jw.student.MajorDto;
 import com.fjut.jw.teacher.internal.repository.TeacherRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,6 +89,12 @@ class AttachmentRosterTest {
     private CollegeApi collegeApi;
 
     @Autowired
+    private MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属与清理前缀,MajorDto.id 为字符串契约) */
+    private MajorDto csMajor;
+
+    @Autowired
     private TeacherRepository teacherRepository;
 
     @MockBean
@@ -119,8 +127,11 @@ class AttachmentRosterTest {
 
         teacherId = createTeacher(TEACHER_NO, "D12附件教师");
         otherTeacherId = createTeacher(OTHER_TEACHER_NO, "D12他人教师");
-        teacherSession = login(TEACHER_NO, TEACHER_NO);
-        otherSession = login(OTHER_TEACHER_NO, OTHER_TEACHER_NO);
+        String teacherNo = teacherNoOf(teacherId);
+        String otherTeacherNo = teacherNoOf(otherTeacherId);
+        // 关联账户初始密码为工号后 6 位
+        teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
+        otherSession = login(otherTeacherNo, otherTeacherNo.substring(Math.max(0, otherTeacherNo.length() - 6)));
 
         ownCourseId = createCourse("GE9305", teacherId);
         otherCourseId = createCourse("GE9306", otherTeacherId);
@@ -151,10 +162,15 @@ class AttachmentRosterTest {
         jdbcTemplate.update("DELETE FROM course WHERE course_no IN ('GE9305','GE9306') AND semester = '2026-2027-1'");
     }
 
+    /** 按自动工号前缀(T+01+专业号+2026)清理教师与联动账户,防重跑残留 */
     private void cleanupTeachers() {
+        String prefix = "T01" + csMajor().majorNo() + "2026";
         teacherRepository.findAll().stream()
-                .filter(t -> TEACHER_NO.equals(t.getTeacherNo()) || OTHER_TEACHER_NO.equals(t.getTeacherNo()))
+                .filter(t -> t.getTeacherNo().startsWith(prefix))
                 .forEach(teacherRepository::delete);
+        accountRepository.findAll().stream()
+                .filter(a -> a.getUsername().startsWith(prefix))
+                .forEach(accountRepository::delete);
     }
 
     @Test
@@ -340,15 +356,30 @@ class AttachmentRosterTest {
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name + "\""
-                                + ",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajor().id() + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        usernames.add(teacherNo);
-        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于登录与清理
+        usernames.add(teacherNoOf(id));
+        return id;
+    }
+
+    /** 回读自动生成的工号(登录用) */
+    private String teacherNoOf(long teacherId) {
+        return teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
+    }
+
+    /** 01 学院首个专业懒加载缓存(工号自动生成归属与清理前缀) */
+    private MajorDto csMajor() {
+        if (csMajor == null) {
+            csMajor = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow();
+        }
+        return csMajor;
     }
 
     private long createCourse(String courseNo, long teacherId) throws Exception {

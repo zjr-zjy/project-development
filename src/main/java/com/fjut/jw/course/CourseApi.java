@@ -45,4 +45,25 @@ public interface CourseApi {
      * 下拉使用)。teacherId 必填,semester 可选精确过滤;仅返回公开 DTO,不暴露 JPA 实体。
      */
     java.util.List<CourseBasicDto> listByTeacher(Long teacherId, String semester);
+
+    /**
+     * 批量查课程基本信息(二期验收走查加固,角色 D 学分上限校验使用):
+     * 一次取课程名称/学分/学期,避免逐课程 N+1。课程不存在的 id 静默跳过不报错
+     * (D 以已选记录的 course_id 调用,记录与课程在无外键约束下理论可短暂不一致)。
+     */
+    java.util.List<CourseBasicDto> listBasics(java.util.Collection<Long> courseIds);
+
+    /**
+     * 按课程集合查排课时段(二期验收走查加固,角色 D 选课时间冲突校验使用)。
+     * 返回各课程全部排课行(含各学期),周次已解析为周集合;无排课记录的课程返回空列表,
+     * D 对无排课课程放行(拍板口径:仅受学分上限约束,不参与冲突比对)。
+     */
+    java.util.List<CourseScheduleSlotDto> listScheduleSlots(java.util.Collection<Long> courseIds);
+
+    /**
+     * 按学期与场地集合查排课时段(二期验收走查加固,角色 D 选课教室占用冲突校验使用)。
+     * 返回该学期这些场地的全部占用行(含占用方课程 id),供 D 排除目标课程自身后判定冲突。
+     */
+    java.util.List<CourseScheduleSlotDto> listVenueSlots(String semester,
+                                                         java.util.Collection<String> venueIds);
 }

@@ -228,4 +228,68 @@ public class ScheduleQueryService {
         }
         return user.refId();
     }
+
+    /**
+     * 按课程集合取排课时段(二期验收走查加固,角色 D 选课时间冲突判定行集):
+     * 周次解析为周集合,非法段静默跳过(排课写入时已校验格式,查询不重复报错)。
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<com.fjut.jw.course.CourseScheduleSlotDto> listSlotsByCourseIds(
+            java.util.Collection<Long> courseIds) {
+        if (courseIds == null || courseIds.isEmpty()) {
+            return java.util.List.of();
+        }
+        return scheduleRepository.findByCourseIdIn(courseIds).stream()
+                .map(ScheduleQueryService::toSlotDto)
+                .toList();
+    }
+
+    /**
+     * 同学期指定场地集合的排课占用行(二期验收走查加固,角色 D 选课教室占用判定行集)。
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<com.fjut.jw.course.CourseScheduleSlotDto> listSlotsBySemesterAndVenues(
+            String semester, java.util.Collection<String> venueIds) {
+        if (semester == null || semester.isBlank() || venueIds == null || venueIds.isEmpty()) {
+            return java.util.List.of();
+        }
+        return scheduleRepository.findBySemesterAndVenueIdIn(semester, venueIds).stream()
+                .map(ScheduleQueryService::toSlotDto)
+                .toList();
+    }
+
+    private static com.fjut.jw.course.CourseScheduleSlotDto toSlotDto(CourseSchedule row) {
+        return new com.fjut.jw.course.CourseScheduleSlotDto(row.getCourseId(), row.getSemester(),
+                row.getDayOfWeek(), row.getSectionStart(), row.getSectionEnd(),
+                parseWeeksQuiet(row.getWeeks()), row.getWeeks(), row.getVenueId());
+    }
+
+    /** 周次段:单周数字或区间 a-b(与 ScheduleService 同正则) */
+    private static final java.util.regex.Pattern WEEK_SEGMENT_QUIET =
+            java.util.regex.Pattern.compile("^(\\d+)(-(\\d+))?$");
+
+    /**
+     * 周次表达式解析(查询场景):不校验教学周范围,非法段跳过,空表达式返回空集合。
+     */
+    private static java.util.Set<Integer> parseWeeksQuiet(String weeks) {
+        java.util.Set<Integer> result = new java.util.HashSet<>();
+        if (weeks == null || weeks.isBlank()) {
+            return result;
+        }
+        for (String segment : weeks.split(",")) {
+            java.util.regex.Matcher matcher = WEEK_SEGMENT_QUIET.matcher(segment.trim());
+            if (!matcher.matches()) {
+                continue;
+            }
+            int start = Integer.parseInt(matcher.group(1));
+            int end = matcher.group(3) == null ? start : Integer.parseInt(matcher.group(3));
+            if (end < start) {
+                continue;
+            }
+            for (int week = start; week <= end; week++) {
+                result.add(week);
+            }
+        }
+        return result;
+    }
 }

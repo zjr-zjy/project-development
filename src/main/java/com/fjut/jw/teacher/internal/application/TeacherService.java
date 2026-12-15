@@ -7,6 +7,8 @@ import com.fjut.jw.shared.common.PageResult;
 import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.student.CollegeApi;
 import com.fjut.jw.student.CollegeDto;
+import com.fjut.jw.student.MajorApi;
+import com.fjut.jw.student.MajorDto;
 import com.fjut.jw.teacher.TeacherApi;
 import com.fjut.jw.teacher.TeacherBasicDto;
 import com.fjut.jw.teacher.TeacherOptionDto;
@@ -24,6 +26,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +39,9 @@ import java.util.stream.Collectors;
  * 工号创建后不可修改;教师不物理删除,停用处理在 B-06 提供。
  * B-12 归属增强:新数据强制学院归属(CollegeApi 校验),工号须为 T+学院号(2位)+流水(3位)且与归属学院一致,
  * department 文本由学院名落库保持与回填口径一致。
+ * 工号自动生成改造(V7010):前端新增教师不再手填工号,管理员选学院+专业+入职时间,工号按
+ * T+学院号(2位)+专业号(4位)+入职年份(4位)+流水(3位) 自动生成,流水按同前缀从 001 递增;
+ * 显式工号路径(API/测试造数)保持旧规则兼容。
  */
 @Service
 public class TeacherService {
@@ -43,33 +49,54 @@ public class TeacherService {
     private final TeacherRepository repository;
     private final AccountApi accountApi;
     private final CollegeApi collegeApi;
+    private final MajorApi majorApi;
 
-    public TeacherService(TeacherRepository repository, AccountApi accountApi, CollegeApi collegeApi) {
+    public TeacherService(TeacherRepository repository, AccountApi accountApi,
+                          CollegeApi collegeApi, MajorApi majorApi) {
         this.repository = repository;
         this.accountApi = accountApi;
         this.collegeApi = collegeApi;
+        this.majorApi = majorApi;
     }
 
     /**
      * 新增教师并创建关联账户(用户名=工号),同一事务。
-     * B-12:collegeId 必填且必须存在;工号第 1~2 位数字须与学院号一致;department 由学院名落库。
+     * 工号二选一路径:①显式工号(API/测试造数兼容)沿用旧规则 T+学院号(2位)+流水(3位);
+     * ②不传则自动生成(前端新路径):majorId 与 hireDate 必填,工号=T+学院号(2位)+专业号(4位)+入职年份(4位)+流水(3位)。
+     * B-12:collegeId 必填且必须存在;两种路径均校验工号学院位与学院一致;department 由学院名落库。
      */
     @Transactional
     public Long create(TeacherCreateRequest request) {
         CollegeDto college = requireCollege(request.collegeId());
-        checkTeacherNoMatchesCollege(request.teacherNo(), college);
-        if (repository.existsByTeacherNo(request.teacherNo())) {
+        MajorDto major;
+        LocalDate hireDate;
+        String teacherNo;
+        if (hasText(request.teacherNo())) {
+            teacherNo = request.teacherNo().trim();
+            major = null;
+            hireDate = null;
+        } else {
+            major = requireMajorForNo(request.majorId(), college);
+            hireDate = requireHireDate(request.hireDate());
+            teacherNo = nextTeacherNo(college, major, hireDate);
+        }
+        checkTeacherNoMatchesCollege(teacherNo, college);
+        if (repository.existsByTeacherNo(teacherNo)) {
             throw new BusinessException(ErrorCode.TEACHER_NO_EXISTS);
         }
         Teacher teacher = new Teacher();
         applyFields(teacher, request.name(), request.gender(), request.title(),
                 request.qualification(), request.phone(), request.email());
-        teacher.setTeacherNo(request.teacherNo());
+        teacher.setTeacherNo(teacherNo);
         teacher.setCollegeId(Long.valueOf(college.id()));
         teacher.setDepartment(college.name());
+        if (major != null) {
+            teacher.setMajorId(Long.valueOf(major.id()));
+            teacher.setHireDate(hireDate);
+        }
         teacher = repository.save(teacher);
         // 账户创建失败时随本事务回滚;用户名重复抛 1008
-        accountApi.createLinkedAccount(request.teacherNo(), Role.TEACHER, teacher.getId());
+        accountApi.createLinkedAccount(teacherNo, Role.TEACHER, teacher.getId());
         return teacher.getId();
     }
 
@@ -109,7 +136,8 @@ public class TeacherService {
     }
 
     /**
-     * B-12:工号规则校验——T+学院号(2位)+流水(3位),第 1~2 位数字须与学院号一致(如 T01001 属 01 学院)。
+     * B-12:工号学院位校验——工号第 1~2 位数字须与学院号一致(如 T01001 属 01 学院);
+     * 自动生成工号(T+学院号2位+专业号4位+年份4位+流水3位)前缀天然满足本规则。
      */
     private void checkTeacherNoMatchesCollege(String teacherNo, CollegeDto college) {
         String collegePart = teacherNo.substring(1, 3);
@@ -117,6 +145,47 @@ public class TeacherService {
             throw new BusinessException(ErrorCode.PARAM_INVALID,
                     "工号学院位(" + collegePart + ")与所属学院号(" + college.collegeNo() + ")不一致");
         }
+    }
+
+    /**
+     * 自动生成路径的专业校验:majorId 必填,专业必须存在、归属所选学院且专业号为 4 位数字(B-09 主数据契约)。
+     */
+    private MajorDto requireMajorForNo(Long majorId, CollegeDto college) {
+        if (majorId == null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "自动生成工号时必须选择所属专业");
+        }
+        String idStr = String.valueOf(majorId);
+        return majorApi.listAll().stream()
+                .filter(m -> idStr.equals(m.id()))
+                .findFirst()
+                .filter(m -> college.id().equals(m.collegeId()))
+                .filter(m -> m.majorNo() != null && m.majorNo().matches("\\d{4}"))
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID,
+                        "所选专业不存在或与所属学院不一致"));
+    }
+
+    /** 自动生成路径下入职时间必填。 */
+    private LocalDate requireHireDate(LocalDate hireDate) {
+        if (hireDate == null) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "自动生成工号时必须填写入职时间");
+        }
+        return hireDate;
+    }
+
+    /**
+     * 工号生成种子:T+学院号(2位)+专业号(4位)+入职年份(4位)+流水(3位),共 14 位;
+     * 流水按"学院+专业+入职年份"前缀从 001 递增(教师不物理删除,前缀计数即最大流水号),超 999 报错;
+     * 并发竞态由 uk_teacher_no 唯一键兜底。
+     */
+    private String nextTeacherNo(CollegeDto college, MajorDto major, LocalDate hireDate) {
+        String prefix = "T" + college.collegeNo() + major.majorNo()
+                + String.format("%04d", hireDate.getYear());
+        long seq = repository.countByTeacherNoStartingWith(prefix) + 1;
+        if (seq > 999) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "工号流水号超出 3 位上限:" + prefix);
+        }
+        return prefix + String.format("%03d", seq);
     }
 
     /**

@@ -1,7 +1,9 @@
 package com.fjut.jw.enrollment.internal.application;
 
 import com.fjut.jw.course.CourseApi;
+import com.fjut.jw.course.CourseBasicDto;
 import com.fjut.jw.course.CourseEnrollmentDto;
+import com.fjut.jw.course.CourseScheduleSlotDto;
 import com.fjut.jw.enrollment.internal.domain.EnrollmentStatus;
 import com.fjut.jw.enrollment.internal.model.Enrollment;
 import com.fjut.jw.enrollment.internal.repository.EnrollmentRepository;
@@ -20,15 +22,28 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 选课与退课事务(FR-ENR-02/03,角色 D)。
- * 选课校验顺序固定:学籍 → 课程状态 → 重复选课 → 名额,错误提示按最先失败项返回;
- * 容量占用必须通过 CourseApi.reserveSeat 条件更新在选课事务内完成,禁止"先查余量再插入";
- * (student_id, course_id) 唯一约束是重复选课的最终兜底;已退记录复用恢复为"已选",不新增行;
- * reserveSeat 与选课记录写入在同一事务,任一步失败整体回滚,名额不会泄漏。
+ * 选课校验顺序固定:学籍 → 课程状态 → 重复选课 → 学分上限 → 时间冲突 → 教室占用 → 名额,
+ * 错误提示按最先失败项返回;容量占用必须通过 CourseApi.reserveSeat 条件更新在选课事务内完成,
+ * 禁止"先查余量再插入";(student_id, course_id) 唯一约束是重复选课的最终兜底;
+ * 已退记录复用恢复为"已选",不新增行;reserveSeat 与选课记录写入在同一事务,任一步失败整体回滚,
+ * 名额不会泄漏。
+ * 二期验收走查加固(2026-12-14 拍板):选课时实时检索数据库校验——
+ * (a)每学期已选学分合计 + 目标课程学分 ≤ 20(固定值,5010);
+ * (b)目标课程排课时段与学生本学期已选课程排课时段重叠(5011);
+ * (c)目标课程所排教室同学期该时段已被其他课程占用(5012);
+ * 三者均返回具体冲突原因;无排课记录的课程(毕业论文类或管理员未排课)放行,仅受学分上限约束。
  */
 @Service
 public class EnrollmentService {
@@ -38,6 +53,12 @@ public class EnrollmentService {
 
     /** 学籍状态:在读(仅"在读"可选课) */
     private static final String STUDENT_STATUS_ENROLLED = "在读";
+
+    /** 每学期选课学分上限(二期走查拍板:固定值 20) */
+    private static final BigDecimal CREDIT_CAP_PER_SEMESTER = new BigDecimal("20");
+
+    /** 星期展示口径:与课表页一致(1~7 → 周一~周日) */
+    private static final String[] DAY_LABELS = {"", "周一", "周二", "周三", "周四", "周五", "周六", "周日"};
 
     private final EnrollmentRepository repository;
     private final StudentApi studentApi;
@@ -99,6 +120,10 @@ public class EnrollmentService {
             throw new BusinessException(ErrorCode.ENROLL_DUPLICATED);
         }
 
+        // (4.5) 二期走查加固:学分上限(5010)/时间冲突(5011)/教室占用(5012)实时校验,
+        //       均在本事务内经 CourseApi 只读查询,失败按具体原因拒绝,位于名额占用之前避免无效写库
+        guardCreditAndScheduleConflicts(studentId, courseId, course);
+
         // (5) 原子占用名额:条件更新,status='开放选课' 且 selected_count < capacity;
         //     false 时必须区分"已满"和"状态已变",不统一提示系统错误
         if (!courseApi.reserveSeat(courseId)) {
@@ -132,6 +157,141 @@ public class EnrollmentService {
             entityManager.clear();
             throw new BusinessException(ErrorCode.ENROLL_CONFLICT_RETRY);
         }
+    }
+
+    /**
+     * 二期验收走查加固(2026-12-14 拍板):选课学分上限与排课冲突实时校验。
+     * (a)学分上限 5010:目标课程同学期的"已选"学分合计 + 目标课程学分 ≤ 20(固定值);
+     *    其他学期已选学分不计入(口径为每学期各自 ≤20);退课释放额度,重选重新计入。
+     * (b)时间冲突 5011:目标课程排课时段与学生本学期已选课程排课时段——
+     *    同星期 + 节次区间相交 + 周次集合相交,三者同时成立判冲突,提示具体冲突课程与时段。
+     * (c)教室占用 5012:目标课程所排教室同学期该时段已被其他课程占用,同样按时段提示。
+     * 无排课记录的课程放行(仅受学分上限约束);周次解析失败或为空按"可能与任何周次重叠"
+     * 保守处理(fail-closed),不因脏数据放行冲突选课。
+     */
+    private void guardCreditAndScheduleConflicts(Long studentId, Long courseId,
+                                                 CourseEnrollmentDto course) {
+        String semester = course.semester();
+
+        // 本学期已选课程(排除目标课程自身,重选复用路径下记录可能仍挂目标课程 id)
+        List<CourseBasicDto> sameSemesterBasics = new ArrayList<>();
+        Map<Long, CourseBasicDto> basicsById = new HashMap<>();
+        List<Long> activeOtherIds = repository
+                .findByStudentIdAndStatusOrderByEnrollTimeDesc(studentId,
+                        EnrollmentStatus.ENROLLED.label())
+                .stream()
+                .map(Enrollment::getCourseId)
+                .filter(id -> !courseId.equals(id))
+                .toList();
+        if (!activeOtherIds.isEmpty()) {
+            for (CourseBasicDto basic : courseApi.listBasics(activeOtherIds)) {
+                basicsById.put(basic.courseId(), basic);
+                if (semester.equals(basic.semester())) {
+                    sameSemesterBasics.add(basic);
+                }
+            }
+        }
+
+        // (a) 学分上限
+        BigDecimal used = sameSemesterBasics.stream()
+                .map(CourseBasicDto::credits)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal target = course.credits() == null ? BigDecimal.ZERO : course.credits();
+        if (used.add(target).compareTo(CREDIT_CAP_PER_SEMESTER) > 0) {
+            throw new BusinessException(ErrorCode.ENROLL_CREDIT_LIMIT_EXCEEDED,
+                    "本学期已选 " + used.stripTrailingZeros().toPlainString()
+                            + " 学分,本课程 " + target.stripTrailingZeros().toPlainString()
+                            + " 学分,超出每学期 20 学分上限");
+        }
+
+        // 目标课程无排课记录:放行,不参与时间/教室冲突比对
+        List<CourseScheduleSlotDto> targetSlots = courseApi.listScheduleSlots(List.of(courseId));
+        if (targetSlots.isEmpty()) {
+            return;
+        }
+
+        // (b) 时间冲突:与本人本学期已选课程的排课时段比对
+        List<Long> sameSemesterIds = sameSemesterBasics.stream()
+                .map(CourseBasicDto::courseId)
+                .toList();
+        if (!sameSemesterIds.isEmpty()) {
+            for (CourseScheduleSlotDto mine : courseApi.listScheduleSlots(sameSemesterIds)) {
+                if (!semester.equals(mine.semester())) {
+                    continue;
+                }
+                for (CourseScheduleSlotDto targetSlot : targetSlots) {
+                    if (isSlotOverlap(targetSlot, mine)) {
+                        CourseBasicDto conflict = basicsById.get(mine.courseId());
+                        String conflictName = conflict == null
+                                ? ("课程 " + mine.courseId()) : conflict.name();
+                        throw new BusinessException(ErrorCode.ENROLL_TIME_CONFLICT,
+                                "与已选课程『" + conflictName + "』"
+                                        + describeSlot(mine) + "时间冲突");
+                    }
+                }
+            }
+        }
+
+        // (c) 教室占用:目标课程所排教室同学期该时段已被其他课程占用
+        Set<String> venueIds = targetSlots.stream()
+                .map(CourseScheduleSlotDto::venueId)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        if (venueIds.isEmpty()) {
+            return;
+        }
+        for (CourseScheduleSlotDto occupied : courseApi.listVenueSlots(semester, venueIds)) {
+            if (courseId.equals(occupied.courseId())) {
+                continue; // 目标课程自身的排课行不构成"占用"
+            }
+            for (CourseScheduleSlotDto targetSlot : targetSlots) {
+                if (occupied.venueId().equals(targetSlot.venueId())
+                        && isSlotOverlap(occupied, targetSlot)) {
+                    String occupierName;
+                    try {
+                        occupierName = courseApi.getBasic(occupied.courseId()).name();
+                    } catch (Exception ex) {
+                        occupierName = "课程 " + occupied.courseId();
+                    }
+                    throw new BusinessException(ErrorCode.ENROLL_VENUE_CONFLICT,
+                            "教室 " + occupied.venueId() + " " + describeSlot(occupied)
+                                    + "已被课程『" + occupierName + "』占用");
+                }
+            }
+        }
+    }
+
+    /**
+     * 时段重叠判定:同星期 + 节次区间相交 + 周次集合相交。
+     * 周次集合一方为空(解析失败/脏数据)按可能重叠保守处理,不放行。
+     */
+    private boolean isSlotOverlap(CourseScheduleSlotDto a, CourseScheduleSlotDto b) {
+        if (a.dayOfWeek() == null || b.dayOfWeek() == null
+                || !a.dayOfWeek().equals(b.dayOfWeek())) {
+            return false;
+        }
+        boolean sectionsOverlap = a.sectionStart() != null && a.sectionEnd() != null
+                && b.sectionStart() != null && b.sectionEnd() != null
+                && a.sectionStart() <= b.sectionEnd() && b.sectionStart() <= a.sectionEnd();
+        if (!sectionsOverlap) {
+            return false;
+        }
+        Set<Integer> weeksA = a.weeks();
+        Set<Integer> weeksB = b.weeks();
+        if (weeksA == null || weeksA.isEmpty() || weeksB == null || weeksB.isEmpty()) {
+            return true; // fail-closed
+        }
+        return weeksA.stream().anyMatch(weeksB::contains);
+    }
+
+    /** 时段描述:周四第1~2节(第1-16周) */
+    private String describeSlot(CourseScheduleSlotDto slot) {
+        String day = slot.dayOfWeek() != null && slot.dayOfWeek() >= 1 && slot.dayOfWeek() <= 7
+                ? DAY_LABELS[slot.dayOfWeek()] : ("周" + slot.dayOfWeek());
+        String weeks = slot.weeksText() == null || slot.weeksText().isBlank()
+                ? "?" : slot.weeksText();
+        return day + "第" + slot.sectionStart() + "~" + slot.sectionEnd() + "节(第" + weeks + "周)";
     }
 
     /**

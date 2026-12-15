@@ -8,6 +8,7 @@ import com.fjut.jw.enrollment.internal.repository.EnrollmentRepository;
 import com.fjut.jw.shared.internal.model.UserAccount;
 import com.fjut.jw.shared.internal.repository.UserAccountRepository;
 import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.student.MajorDto;
 import com.fjut.jw.student.internal.model.Semester;
 import com.fjut.jw.student.internal.model.Student;
 import com.fjut.jw.student.internal.repository.SemesterRepository;
@@ -81,6 +82,12 @@ class CalendarQueryTest {
     private com.fjut.jw.student.CollegeApi collegeApi;
 
     @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属与清理前缀,MajorDto.id 为字符串契约) */
+    private MajorDto csMajor;
+
+    @Autowired
     private com.fjut.jw.course.internal.repository.VenueRepository venueRepository;
 
     @Autowired
@@ -97,6 +104,8 @@ class CalendarQueryTest {
     private long courseAId;
     private long studentAId;
     private long teacherAId;
+    /** 自动生成的教师工号(登录与管理员代查用) */
+    private String teacherANo;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -120,10 +129,13 @@ class CalendarQueryTest {
                 .orElseThrow()
                 .id());
         teacherAId = createTeacher(TEACHER_A, "日历陈老师");
+        // 不传工号由后端自动生成,回读生成工号用于登录与管理员代查
+        teacherANo = teacherRepository.findById(teacherAId).orElseThrow().getTeacherNo();
         courseAId = createCourse("CS331", "日历课程A", teacherAId);
         studentAId = createStudent(STU_A_NO, "日历小张");
         studentSession = login(STU_A_NO, "Passw0rd");
-        teacherSession = login(TEACHER_A, TEACHER_A);
+        // 关联账户初始密码为工号后 6 位
+        teacherSession = login(teacherANo, teacherANo.substring(Math.max(0, teacherANo.length() - 6)));
     }
 
     @AfterEach
@@ -150,11 +162,15 @@ class CalendarQueryTest {
         studentRepository.findAll().stream()
                 .filter(s -> STU_A_NO.equals(s.getStudentNo()))
                 .forEach(studentRepository::delete);
+        // 教师与联动账户按自动工号前缀(T+01+专业号+2026)清理,防重跑残留
+        String teacherPrefix = "T01" + csMajor().majorNo() + "2026";
         teacherRepository.findAll().stream()
-                .filter(t -> TEACHER_A.equals(t.getTeacherNo()))
+                .filter(t -> t.getTeacherNo().startsWith(teacherPrefix))
                 .forEach(teacherRepository::delete);
         accountRepository.findByUsername(STU_A_NO).ifPresent(accountRepository::delete);
-        accountRepository.findByUsername(TEACHER_A).ifPresent(accountRepository::delete);
+        accountRepository.findAll().stream()
+                .filter(a -> a.getUsername().startsWith(teacherPrefix))
+                .forEach(accountRepository::delete);
     }
 
     private void createSemesterMaster(String semesterCode) {
@@ -274,7 +290,7 @@ class CalendarQueryTest {
                 .andExpect(jsonPath("$.data[0].schedules[0].venueId").value("GJ01-302"));
 
         mockMvc.perform(get("/api/schedules/teaching-tasks").session(adminSession)
-                        .param("teacherNo", TEACHER_A)
+                        .param("teacherNo", teacherANo)
                         .param("semester", SEMESTER))
                 .andExpect(jsonPath("$.data.length()").value(1));
 
@@ -319,14 +335,22 @@ class CalendarQueryTest {
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":" + college01Id + "}")
+                        .content("{\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":" + college01Id
+                                + ",\"majorId\":\"" + csMajor().id() + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
         return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+    }
+
+    /** 01 学院首个专业懒加载缓存(工号自动生成归属与清理前缀) */
+    private MajorDto csMajor() {
+        if (csMajor == null) {
+            csMajor = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow();
+        }
+        return csMajor;
     }
 
     private long createCourse(String courseNo, String name, long teacherId) throws Exception {
