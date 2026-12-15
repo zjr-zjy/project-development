@@ -10,6 +10,10 @@ const loading = ref(false)
 const items = ref([])
 const allSemesters = ref([])
 const semester = ref('')
+// 课程筛选(2026-12-15 走查修正):原来仅有学期维度;下拉选项取自全部成绩行去重(跨学期),
+// show-search 模糊搜索,清空=全部课程;学生成绩为单页小数据量,本地过滤与服务端学期过滤叠加无丢数据风险
+const courseFilter = ref(undefined)
+const allCourseOptions = ref([])
 const summary = ref({ totalCredits: null, weightedPoint: null, averagePoint: null })
 const gpa = ref({ averageGpa: null, totalCredits: null, courseCount: 0 })
 
@@ -43,6 +47,15 @@ async function load() {
     summary.value = data.summary || summary.value
     if (!semester.value) {
       allSemesters.value = [...new Set(items.value.map((item) => item.semester))].sort().reverse()
+      // 课程选项在"全部学期"口径下采集缓存,学期切换不收窄可选课程
+      allCourseOptions.value = [
+        ...new Map(
+          items.value.map((item) => [
+            item.courseNo,
+            { value: item.courseNo, label: `${item.courseNo} ${item.courseName}` },
+          ]),
+        ).values(),
+      ].sort((a, b) => a.value.localeCompare(b.value))
     }
   } catch {
     // 错误提示由 axios 拦截器统一处理
@@ -59,7 +72,11 @@ onMounted(async () => {
 watch(semester, load)
 
 const visibleItems = computed(() =>
-  semester.value ? items.value.filter((item) => item.semester === semester.value) : items.value,
+  items.value.filter(
+    (item) =>
+      (!semester.value || item.semester === semester.value)
+      && (!courseFilter.value || item.courseNo === courseFilter.value),
+  ),
 )
 
 function format(value) {
@@ -104,6 +121,15 @@ function format(value) {
           ...allSemesters.map((s) => ({ value: s, label: s })),
         ]"
         placeholder="学期筛选"
+      />
+      <a-select
+        v-model:value="courseFilter"
+        style="width: 280px"
+        :options="allCourseOptions"
+        show-search
+        option-filter-prop="label"
+        allow-clear
+        placeholder="课程筛选(可搜索)"
       />
       <span class="hint">仅展示已发布成绩;缺考/缓考不参与绩点计算</span>
     </div>
