@@ -117,9 +117,12 @@ public class StudentController {
     @GetMapping("/import-template")
     public ResponseEntity<byte[]> importTemplate() {
         byte[] content = studentImportService.buildTemplate();
+        // 下载文件名中文化(界面英文清理):RFC 5987 编码,对齐选课名单导出先例
+        String fileName = java.net.URLEncoder.encode(
+                "学生导入模板.xlsx", java.nio.charset.StandardCharsets.UTF_8);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=student-import-template.xlsx")
+                        "attachment; filename*=UTF-8''" + fileName)
                 .contentType(MediaType.parseMediaType(
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .body(content);
