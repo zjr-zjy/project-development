@@ -2,31 +2,38 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
-import { KeyOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons-vue'
+import {
+  AppstoreOutlined, AuditOutlined, BarChartOutlined, BookOutlined, CalendarOutlined,
+  DatabaseOutlined, EditOutlined, FileDoneOutlined, FileProtectOutlined,
+  FileSearchOutlined, FileTextOutlined, HomeOutlined, IdcardOutlined, KeyOutlined,
+  LogoutOutlined, ProfileOutlined, ReadOutlined, SearchOutlined, SolutionOutlined,
+  TableOutlined, TeamOutlined, UserOutlined,
+} from '@ant-design/icons-vue'
 import { useUserStore } from '../stores/user'
 import ChangePasswordModal from '../components/ChangePasswordModal.vue'
 
 const MENU_MAP = {
-  'admin-users': { path: '/admin/users', label: '账户管理' },
-  'admin-students': { path: '/admin/students', label: '学籍管理' },
-  'admin-teachers': { path: '/admin/teachers', label: '教师管理' },
-  'admin-courses': { path: '/admin/courses', label: '课程管理' },
-  'teaching-courses': { path: '/teaching/courses', label: '任教课程' },
-  'admin-enrollments': { path: '/admin/enrollments', label: '选课管理' },
-  'admin-grades': { path: '/admin/grades', label: '成绩管理' },
-  'admin-grade-statistics': { path: '/admin/grade-statistics', label: '成绩统计' },
-  'venue-admin': { path: '/admin/venues', label: '场地管理' },
-  'schedule-admin': { path: '/admin/schedules', label: '排课管理' },
-  'free-venues': { path: '/free-venues', label: '空教室查询' },
-  'master-data': { path: '/admin/master-data', label: '主数据' },
-  'application-center': { path: '/applications', label: '申请中心' },
-  'admin-application-review': { path: '/admin/application-review', label: '申请审核' },
-  'admin-audit-logs': { path: '/admin/audit-logs', label: '审计日志' },
-  'my-timetable': { path: '/my-timetable', label: '我的课表' },
-  'profile': { path: '/profile', label: '个人档案' },
-  'my-courses': { path: '/my-courses', label: '我的课程' },
-  'my-grades': { path: '/my-grades', label: '我的成绩' },
-  'grade-input': { path: '/grade-input', label: '成绩录入' },
+  // icon: 侧边栏收起后的缩略图标(antd 无图标的菜单项收起时会保留截断文字,2026-12-15 修复)
+  'admin-users': { path: '/admin/users', label: '账户管理', icon: UserOutlined },
+  'admin-students': { path: '/admin/students', label: '学籍管理', icon: TeamOutlined },
+  'admin-teachers': { path: '/admin/teachers', label: '教师管理', icon: IdcardOutlined },
+  'admin-courses': { path: '/admin/courses', label: '课程管理', icon: BookOutlined },
+  'teaching-courses': { path: '/teaching/courses', label: '任教课程', icon: ReadOutlined },
+  'admin-enrollments': { path: '/admin/enrollments', label: '选课管理', icon: SolutionOutlined },
+  'admin-grades': { path: '/admin/grades', label: '成绩管理', icon: FileDoneOutlined },
+  'admin-grade-statistics': { path: '/admin/grade-statistics', label: '成绩统计', icon: BarChartOutlined },
+  'venue-admin': { path: '/admin/venues', label: '场地管理', icon: HomeOutlined },
+  'schedule-admin': { path: '/admin/schedules', label: '排课管理', icon: TableOutlined },
+  'free-venues': { path: '/free-venues', label: '空教室查询', icon: SearchOutlined },
+  'master-data': { path: '/admin/master-data', label: '主数据', icon: DatabaseOutlined },
+  'application-center': { path: '/applications', label: '申请中心', icon: FileProtectOutlined },
+  'admin-application-review': { path: '/admin/application-review', label: '申请审核', icon: AuditOutlined },
+  'admin-audit-logs': { path: '/admin/audit-logs', label: '审计日志', icon: FileSearchOutlined },
+  'my-timetable': { path: '/my-timetable', label: '我的课表', icon: CalendarOutlined },
+  'profile': { path: '/profile', label: '个人档案', icon: ProfileOutlined },
+  'my-courses': { path: '/my-courses', label: '我的课程', icon: AppstoreOutlined },
+  'my-grades': { path: '/my-grades', label: '我的成绩', icon: FileTextOutlined },
+  'grade-input': { path: '/grade-input', label: '成绩录入', icon: EditOutlined },
 }
 
 const ROLE_LABEL = {
@@ -54,11 +61,11 @@ const menuItems = computed(() => {
   // 个人档案入口(B-07):学生/教师角色本地追加,不依赖后端菜单契约变更
   const isStudentOrTeacher = ['STUDENT', 'TEACHER'].includes(store.user?.role)
   if (isStudentOrTeacher && !items.some((item) => item.path === '/profile')) {
-    items.push({ path: '/profile', label: '个人档案' })
+    items.push({ path: '/profile', label: '个人档案', icon: ProfileOutlined })
   }
   // 任教课程入口(C-07):教师角色本地追加,只读查看本人任教课程
   if (store.user?.role === 'TEACHER' && !items.some((item) => item.path === '/teaching/courses')) {
-    items.push({ path: '/teaching/courses', label: '任教课程' })
+    items.push({ path: '/teaching/courses', label: '任教课程', icon: ReadOutlined })
   }
   // 空教室查询入口(C-14):全角色本地追加,不依赖后端菜单契约变更
   if (!items.some((item) => item.path === '/free-venues')) {
@@ -112,10 +119,14 @@ function confirmLogout() {
       <a-menu
         theme="dark"
         mode="inline"
+        class="sider-menu"
         :selected-keys="selectedKeys"
         @click="onMenuClick"
       >
         <a-menu-item v-for="item in menuItems" :key="item.path">
+          <template #icon>
+            <component :is="item.icon" />
+          </template>
           {{ item.label }}
         </a-menu-item>
       </a-menu>
@@ -196,6 +207,11 @@ function confirmLogout() {
   font-size: 16px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* 底部折叠触发条(48px)是绝对定位,菜单内容预留空间防止收起/滚动时遮挡末项文字 */
+.sider-menu {
+  padding-bottom: 56px;
 }
 
 .header {
