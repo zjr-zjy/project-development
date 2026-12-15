@@ -211,6 +211,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   submitApplication,
@@ -468,7 +469,27 @@ async function onUpload({ file, onSuccess, onError }) {
   }
 }
 
-onMounted(loadMine)
+onMounted(() => {
+  loadMine()
+  applyPresetFromQuery()
+})
+
+// 空教室查询一键跳转预填(走查补齐 2026-12-15):
+// /applications?preset=Y&venueId=&bookDate=&startPeriod=&endPeriod= → 自动切到"提交申请"
+// 并选中 Y 场地预约,预填场地/日期/节次;使用事由留空由用户填写(拍板),不自动提交。
+const route = useRoute()
+function applyPresetFromQuery() {
+  if (route.query.preset !== 'Y') return
+  activeTab.value = 'submit'
+  form.type = 'Y'
+  y.venueId = String(route.query.venueId || '')
+  if (route.query.bookDate) y.bookDate = String(route.query.bookDate)
+  const sp = Number(route.query.startPeriod)
+  const ep = Number(route.query.endPeriod)
+  if (sp >= 1 && sp <= 10) y.startPeriod = sp
+  if (ep >= 1 && ep <= 10) y.endPeriod = ep
+  message.info('已预填空教室查询带入的场地/日期/节次,请补充使用事由后提交')
+}
 </script>
 
 <style scoped>

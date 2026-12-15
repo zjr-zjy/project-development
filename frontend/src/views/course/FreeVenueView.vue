@@ -83,6 +83,9 @@
             {{ VENUE_TYPE_LABEL[record.venueType] || record.venueType }}
           </a-tag>
         </template>
+        <template v-else-if="column.key === 'action'">
+          <a-button type="link" size="small" @click="goBook(record)">预约此教室</a-button>
+        </template>
       </template>
     </a-table>
   </a-card>
@@ -90,8 +93,11 @@
 
 <script setup>
 import { reactive, ref, computed, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { availableVenues } from '../../api/schedule'
+import { getSemesterConfig } from '../../api/semesterConfig'
 import { semesterOptions } from '../../utils/semester'
+import { useUserStore } from '../../stores/user'
 
 const CAMPUS_LABEL = { G: '鼓山', B: '旗山北', N: '旗山南' }
 const VENUE_TYPE_LABEL = { TEACH: '教室', LAB: '实验室' }
@@ -141,6 +147,8 @@ const typeOptions = [
 
 const loading = ref(false)
 const rows = ref([])
+const router = useRouter()
+const userStore = useUserStore()
 const form = reactive({
   semester: undefined,
   dayOfWeek: undefined,
@@ -197,14 +205,19 @@ const pagination = reactive({
   showTotal: (total) => `共 ${total} 间`,
 })
 
-const columns = [
-  { title: '编号', dataIndex: 'venueId', width: 110 },
-  { title: '名称', dataIndex: 'venueName', width: 150 },
-  { title: '校区', key: 'campus', width: 90 },
-  { title: '楼栋', dataIndex: 'buildingCode', width: 90 },
-  { title: '类型', key: 'venueType', width: 90 },
-  { title: '容量', dataIndex: 'capacity', width: 90 },
-]
+// 操作列仅教师/学生显示:管理员无申请入口(Y 类由教师/学生发起,拍板 2026-12-12),对 ADMIN 隐藏
+const columns = computed(() => {
+  const base = [
+    { title: '编号', dataIndex: 'venueId', width: 110 },
+    { title: '名称', dataIndex: 'venueName', width: 150 },
+    { title: '校区', key: 'campus', width: 90 },
+    { title: '楼栋', dataIndex: 'buildingCode', width: 90 },
+    { title: '类型', key: 'venueType', width: 90 },
+    { title: '容量', dataIndex: 'capacity', width: 90 },
+  ]
+  if (userStore.user?.role !== 'ADMIN') base.push({ title: '操作', key: 'action', width: 110 })
+  return base
+})
 
 const allPages = ref([])
 
@@ -290,6 +303,32 @@ function handleTableChange(page) {
   pagination.current = page.current
   pagination.pageSize = page.pageSize
   applyPage()
+}
+
+// 一键跳转场地预约(走查补齐 2026-12-15):预填场地/日期/节次到申请中心 Y 类表单。
+// 日期换算:学期配置 startDate 视为第 1 周周一,日期 = startDate + (周次-1)×7 + (星期-1);
+// 周次多段(如 3,5,7)取第一个;取不到学期配置(4012)时降级仅预填场地与节次;
+// 使用事由留空由用户填写(拍板),提交时仍走后端占用冲突校验兜底。
+async function goBook(record) {
+  const query = {
+    preset: 'Y',
+    venueId: record.venueId,
+    startPeriod: form.sectionStart,
+    endPeriod: form.sectionEnd,
+  }
+  const firstWeek = String(form.weeks).trim().split(/[^0-9]+/).filter(Boolean).map(Number)[0]
+  if (firstWeek) {
+    try {
+      const cfg = await getSemesterConfig(form.semester)
+      if (cfg && cfg.startDate) {
+        const d = new Date(cfg.startDate)
+        d.setDate(d.getDate() + (firstWeek - 1) * 7 + (form.dayOfWeek - 1))
+        const pad = (n) => String(n).padStart(2, '0')
+        query.bookDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+      }
+    } catch { /* 学期配置缺失降级:仅预填场地与节次 */ }
+  }
+  router.push({ path: '/applications', query })
 }
 </script>
 
