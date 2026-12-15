@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { BarChartOutlined, SendOutlined, SaveOutlined } from '@ant-design/icons-vue'
+import { BarChartOutlined, DownloadOutlined, SendOutlined, SaveOutlined } from '@ant-design/icons-vue'
 import { message, Modal } from 'ant-design-vue'
 import { listTeachingCourses } from '../../api/course'
 import {
@@ -285,6 +285,26 @@ function openPaste() {
   pasteText.value = ''
   pasteUnmatched.value = []
   pasteOpen.value = true
+}
+
+/** 批量粘贴模板下载(2026-12-15 拍板):按当前课程名单预填学号,两分区对应两种粘贴模式 */
+function downloadPasteTemplate() {
+  const course = courses.value.find((item) => String(item.id) === String(courseId.value))
+  const lines = [
+    '【说明】粘贴时只复制"学号"和分数列,不要复制本说明行与表头;两种模式二选一,删除不用的分区',
+    '学号,成绩',
+  ]
+  rows.value.forEach((row) => lines.push(`${row.studentNo},`))
+  lines.push('')
+  lines.push('学号,作业,平时,实验,期末')
+  rows.value.forEach((row) => lines.push(`${row.studentNo},,,,`))
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `成绩导入模板_${course ? course.courseNo : '课程'}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 /** 批量粘贴:每行"学号 成绩"(单列总分)或"学号 作业 平时 实验 期末"(分项,E-14),
@@ -622,6 +642,12 @@ function goStatistics() {
       @ok="applyPaste"
       ok-text="应用"
     >
+      <div class="paste-actions">
+        <a-button :disabled="rows.length === 0" @click="downloadPasteTemplate">
+          <template #icon><DownloadOutlined /></template>
+          下载模板(按名单预填学号)
+        </a-button>
+      </div>
       <a-textarea
         v-model:value="pasteText"
         :rows="10"
@@ -735,6 +761,10 @@ function goStatistics() {
 
 .course-label {
   color: rgba(0, 0, 0, 0.45);
+}
+
+.paste-actions {
+  margin-bottom: 8px;
 }
 
 .unmatched-line {

@@ -3,7 +3,8 @@
     <div class="toolbar">
       <a-tabs v-model:activeKey="activeTab" @change="loadTimetable">
         <a-tab-pane key="mine" tab="我的课表" />
-        <a-tab-pane key="class" tab="班级课表" />
+        <!-- 班级课表仅管理员可见(2026-12-15 拍板):学生/教师删除该 Tab -->
+        <a-tab-pane v-if="store.user?.role === 'ADMIN'" key="class" tab="班级课表" />
       </a-tabs>
     </div>
 
@@ -29,6 +30,7 @@
         @press-enter="loadTimetable"
       />
       <a-button type="primary" :loading="loading" @click="loadTimetable">查询</a-button>
+      <a-button :disabled="!timetable" @click="exportTimetable">导出</a-button>
     </div>
 
     <div v-if="timetable" class="timetable-head">
@@ -143,6 +145,74 @@ function isCovered(day, no) {
 }
 
 onMounted(loadTimetable)
+
+/** 导出标题按视角区分(2026-12-15 拍板):班级课表/学生课表(管理员代查)/我的课表 */
+function exportTitle() {
+  if (activeTab.value === 'class') {
+    return `班级课表（${timetable.value.ownerName}）`
+  }
+  if (store.user?.role === 'ADMIN') {
+    return `学生课表（${timetable.value.ownerName}）`
+  }
+  return '我的课表'
+}
+
+function esc(value) {
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** 课表导出(2026-12-15 拍板):Excel 文件,版式与页面周视图一致,跨节次课程合并单元格 */
+function exportTimetable() {
+  const t = timetable.value
+  if (!t) {
+    return
+  }
+  const rows = []
+  rows.push(
+    `<tr><td colspan="8" style="font-size:16px;font-weight:bold;text-align:center;height:28px">`
+    + `${esc(exportTitle())}（${esc(t.semester)}）</td></tr>`,
+  )
+  rows.push(
+    `<tr><td colspan="8" style="text-align:center;height:22px">姓名：${esc(t.ownerName)}`
+    + `&nbsp;&nbsp;导出时间：${esc(new Date().toLocaleString('zh-CN', { hour12: false }))}</td></tr>`,
+  )
+  rows.push(
+    `<tr><th style="width:90px;background:#fafafa">节次</th>`
+    + DAYS.map((day) => `<th style="background:#fafafa">${day.label}</th>`).join('') + '</tr>',
+  )
+  for (const sec of t.sections) {
+    let row =
+      `<tr><td style="background:#fafafa;font-size:12px">第 ${sec.no} 节<br>` +
+      `${esc(sec.startTime)}-${esc(sec.endTime)}</td>`
+    for (const day of DAYS) {
+      if (isCovered(day.no, sec.no)) {
+        continue
+      }
+      const content = cellEntries(day.no, sec.no)
+        .map(
+          (entry) =>
+            `<div style="margin:2px 0;text-align:center"><b>${esc(entry.courseName)}</b><br>` +
+            `${esc(entry.teacherName)}<br>${esc(entry.venueName)}<br>周次 ${esc(entry.weeks)}</div>`,
+        )
+        .join('')
+      const span = cellRowspan(day.no, sec.no)
+      row += `<td${span > 1 ? ` rowspan="${span}"` : ''} style="vertical-align:top">${content}</td>`
+    }
+    rows.push(row + '</tr>')
+  }
+  const html =
+    '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">'
+    + '<head><meta charset="UTF-8"></head><body>'
+    + `<table border="1" cellspacing="0" style="border-collapse:collapse;font-family:SimSun;font-size:12px">`
+    + rows.join('') + '</table></body></html>'
+  const blob = new Blob(['\ufeff', html], { type: 'application/vnd.ms-excel;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${exportTitle().replace(/[（）]/g, '')}_${t.semester}.xls`
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 async function loadTimetable() {
   if (!semester.value) return
