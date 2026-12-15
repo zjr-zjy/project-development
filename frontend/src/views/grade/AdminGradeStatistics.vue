@@ -140,7 +140,10 @@ onMounted(async () => {
   if (form.courseId) {
     fetchCourseStats()
   }
-  fetchClassStats()
+  // 进入页面不再弹"请选择班级和学期"警告(2026-12-15 拍板删除):仅带参进入或条件齐全时自动查询
+  if (form.className.trim() && form.semester.trim()) {
+    fetchClassStats()
+  }
 })
 
 async function loadTeacherClasses() {
@@ -195,7 +198,7 @@ async function fetchCourseStats() {
 
 async function fetchClassStats() {
   if (!form.className.trim() || !form.semester.trim()) {
-    message.warning('请先选择班级和学期')
+    // 条件不齐时静默返回,不再弹窗(2026-12-15 拍板删除"请先选择班级和学期"警告)
     return
   }
   classLoading.value = true

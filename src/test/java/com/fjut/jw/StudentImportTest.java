@@ -119,8 +119,14 @@ class StudentImportTest {
         MvcResult result = mockMvc.perform(get("/api/students/import-template").session(adminSession))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition",
-                        org.hamcrest.Matchers.containsString("student-import-template.xlsx")))
+                        org.hamcrest.Matchers.containsString("filename*=UTF-8''")))
                 .andReturn();
+        // 下载文件名中文化(界面英文清理):RFC 5987 编码,解码后断言中文文件名
+        String disposition = result.getResponse().getHeader("Content-Disposition");
+        String encodedName = disposition.substring(disposition.indexOf("filename*=UTF-8''")
+                + "filename*=UTF-8''".length());
+        assertThat(java.net.URLDecoder.decode(encodedName, java.nio.charset.StandardCharsets.UTF_8))
+                .isEqualTo("学生导入模板.xlsx");
         try (XSSFWorkbook workbook = new XSSFWorkbook(
                 new ByteArrayInputStream(result.getResponse().getContentAsByteArray()))) {
             Row header = workbook.getSheetAt(0).getRow(0);

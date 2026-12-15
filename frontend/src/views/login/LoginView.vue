@@ -45,7 +45,6 @@ async function onFinish() {
       <div class="brand">
         <div class="brand-mark">教</div>
         <h1>学校教务管理系统</h1>
-        <p>学籍 · 教师 · 课程 · 选课 · 成绩</p>
       </div>
       <a-form :model="form" layout="vertical" @finish="onFinish">
         <a-form-item
@@ -96,7 +95,8 @@ async function onFinish() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #1d39c4 0%, #2f54eb 45%, #597ef7 100%);
+  /* 登录页背景:校园风景图(2026-12-15 走查反馈,替换原蓝色渐变),cover 铺满全屏 */
+  background: url('/campus.jpg') center center / cover no-repeat fixed;
   padding: 24px;
 }
 
@@ -129,12 +129,6 @@ async function onFinish() {
 .brand h1 {
   font-size: 22px;
   margin: 0 0 6px;
-}
-
-.brand p {
-  margin: 0;
-  color: #8c8c8c;
-  font-size: 13px;
 }
 
 .tip {

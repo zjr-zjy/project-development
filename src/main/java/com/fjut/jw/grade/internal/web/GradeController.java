@@ -168,8 +168,11 @@ public class GradeController {
     public org.springframework.http.ResponseEntity<byte[]> exportCourse(@PathVariable Long courseId) {
         byte[] csv = gradeStatisticsService.exportCourseCsv(
                 courseId, currentUserService.requireRole(Role.ADMIN));
+        // 下载文件名中文化(界面英文清理):RFC 5987 编码,对齐选课名单导出先例
+        String fileName = java.net.URLEncoder.encode(
+                "课程成绩单_" + courseId + ".csv", java.nio.charset.StandardCharsets.UTF_8);
         return org.springframework.http.ResponseEntity.ok()
-                .header("Content-Disposition", "attachment; filename=grades-course-" + courseId + ".csv")
+                .header("Content-Disposition", "attachment; filename*=UTF-8''" + fileName)
                 .contentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"))
                 .body(csv);
     }
