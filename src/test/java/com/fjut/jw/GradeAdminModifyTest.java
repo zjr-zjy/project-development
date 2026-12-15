@@ -107,14 +107,14 @@ class GradeAdminModifyTest {
         teacherNos.clear();
         usernames.clear();
 
-        createAccount("admin_e07", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_e07", "Passw0rd");
+        createAccount("admin_e07", "12345678a", Role.ADMIN);
+        adminSession = login("admin_e07", "12345678a");
         adminUserId = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
-                loginUserInfo("admin_e07", "Passw0rd"), "$.data.userId"));
+                loginUserInfo("admin_e07", "12345678a"), "$.data.userId"));
 
         teacherId = createTeacher("修改孙老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
-        teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
+        teacherSession = login(generatedNo, "12345678a");
         courseId = createCourse("GM9101", teacherId, "2026-2027-1");
     }
 
@@ -297,9 +297,9 @@ class GradeAdminModifyTest {
                         .with(csrf().asHeader()))
                 .andExpect(status().isForbidden());
 
-        // 学生建档后登录:403(学号自动生成,初始密码为学号后 6 位)
+        // 学生建档后登录:403(学号自动生成,初始密码为 12345678a)
         String studentNo = createStudent("修改学生甲");
-        MockHttpSession student = login(studentNo, studentNo.substring(studentNo.length() - 6));
+        MockHttpSession student = login(studentNo, "12345678a");
         mockMvc.perform(patch("/api/grades/" + grade.getId() + "/admin-modify")
                         .session(student)
                         .contentType(MediaType.APPLICATION_JSON)

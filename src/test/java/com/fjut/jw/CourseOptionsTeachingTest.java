@@ -87,8 +87,8 @@ class CourseOptionsTeachingTest {
         createdTeacherNos.clear();
         createdUsernames.clear();
         currentSemester = CourseService.currentSemester(LocalDate.now(ZoneId.of("Asia/Shanghai")));
-        createAccount("admin_c06", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_c06", "Passw0rd");
+        createAccount("admin_c06", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_c06", "12345678a");
     }
 
     @AfterEach
@@ -108,8 +108,8 @@ class CourseOptionsTeachingTest {
         long currentId = createCourse("CS801", "当前学期课程", teacherId, currentSemester);
         createCourse("CS802", "其他学期课程", teacherId, "2026-2027-2");
 
-        createAccount("stu_c06", "Passw0rd", Role.STUDENT, 1);
-        MockHttpSession session = login("stu_c06", "Passw0rd");
+        createAccount("stu_c06", "12345678a", Role.STUDENT, 1);
+        MockHttpSession session = login("stu_c06", "12345678a");
 
         mockMvc.perform(get("/api/courses/options")
                         .session(session))
@@ -142,10 +142,10 @@ class CourseOptionsTeachingTest {
         long ownId = createCourse("CS804", "本人课程", ownTeacherId, currentSemester);
         createCourse("CS805", "他人课程", otherTeacherId, currentSemester);
 
-        // 教师联动账户初始密码为工号后 6 位(造数不传工号,回读自动生成工号登录)
+        // 教师联动账户初始密码为 12345678a(造数不传工号,回读自动生成工号登录)
         String ownTeacherNo = teacherRepository.findById(ownTeacherId).orElseThrow().getTeacherNo();
         MockHttpSession teacherSession = login(ownTeacherNo,
-                ownTeacherNo.substring(Math.max(0, ownTeacherNo.length() - 6)));
+                "12345678a");
 
         MvcResult result = mockMvc.perform(get("/api/courses/teaching")
                         .session(teacherSession)
@@ -171,10 +171,10 @@ class CourseOptionsTeachingTest {
         createCourse("CS804", "本学期课程", teacherId, currentSemester);
         createCourse("CS806", "往期课程", teacherId, "2026-2027-2");
 
-        // 教师联动账户初始密码为工号后 6 位(造数不传工号,回读自动生成工号登录)
+        // 教师联动账户初始密码为 12345678a(造数不传工号,回读自动生成工号登录)
         String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         MockHttpSession teacherSession = login(teacherNo,
-                teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
+                "12345678a");
         mockMvc.perform(get("/api/courses/teaching")
                         .session(teacherSession)
                         .param("semester", currentSemester)

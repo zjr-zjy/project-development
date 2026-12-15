@@ -95,8 +95,8 @@ class CourseExtensionTest {
         college01Id = Long.parseLong(college("01").id());
         major0101Id = Long.parseLong(major("0101").id());
         major0201Id = Long.parseLong(major("0201").id());
-        createAccount("admin_c10", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_c10", "Passw0rd");
+        createAccount("admin_c10", "12345678a", Role.ADMIN);
+        adminSession = login("admin_c10", "12345678a");
         teacherId = createTeacher("教学班陈老师");
     }
 

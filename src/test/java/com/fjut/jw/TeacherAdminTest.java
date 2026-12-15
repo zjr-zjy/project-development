@@ -64,8 +64,8 @@ class TeacherAdminTest {
         createdUsernames.clear();
         csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
-        createAccount("admin_b05", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_b05", "Passw0rd");
+        createAccount("admin_b05", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_b05", "12345678a");
     }
 
     @AfterEach
@@ -80,7 +80,7 @@ class TeacherAdminTest {
 
     @Test
     void createTeacher_linksAccountInTransaction() throws Exception {
-        String teacherNo = "T01091";
+        String teacherNo = "T0101032020901";
         createdTeacherNos.add(teacherNo);
         createdUsernames.add(teacherNo);
         MvcResult result = mockMvc.perform(post("/api/teachers")
@@ -104,11 +104,11 @@ class TeacherAdminTest {
 
     @Test
     void createTeacher_duplicateNo_returns3001() throws Exception {
-        createTeacher("T01092", "李老师");
+        createTeacher("T0101032020902", "李老师");
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody("T01092", "李老师二", "女", "讲师", "", "", ""))
+                        .content(createBody("T0101032020902", "李老师二", "女", "讲师", "", "", ""))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(3001))
@@ -120,7 +120,7 @@ class TeacherAdminTest {
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody("T01093", "", "男", "", "", "", ""))
+                        .content(createBody("T0101032020903", "", "男", "", "", "", ""))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(9000))
@@ -129,10 +129,10 @@ class TeacherAdminTest {
 
     @Test
     void listTeachers_filtersPaginationAndMasking() throws Exception {
-        createTeacher("T01094", "张 filtrA", "13822003111", "a@school.edu");
-        createTeacher("T01095", "刘 filtrB", "13922003222", "b@school.edu");
-        // B-12:工号须与归属学院位一致(T02001 为 02 学院位/种子段,改用 01 学院位空闲号)
-        createTeacher("T01097", " filtrA陈", "13722003333", "c@school.edu");
+        createTeacher("T0101032020904", "张 filtrA", "13822003111", "a@school.edu");
+        createTeacher("T0101032020905", "刘 filtrB", "13922003222", "b@school.edu");
+        // B-12:工号须与归属学院位一致,统一 14 位新格式(T+学院号2+专业号4+年份4+流水3)
+        createTeacher("T0101032020907", " filtrA陈", "13722003333", "c@school.edu");
 
         mockMvc.perform(get("/api/teachers")
                         .session(adminSession)
@@ -152,7 +152,7 @@ class TeacherAdminTest {
 
         mockMvc.perform(get("/api/teachers")
                         .session(adminSession)
-                        .param("teacherNo", "T01094")
+                        .param("teacherNo", "T0101032020904")
                         .param("page", "1")
                         .param("size", "10"))
                 .andExpect(status().isOk())
@@ -181,7 +181,7 @@ class TeacherAdminTest {
 
     @Test
     void updateTeacher_ignoresTeacherNoChange() throws Exception {
-        String teacherNo = "T01096";
+        String teacherNo = "T0101032020906";
         createTeacher(teacherNo, "赵老师");
 
         Teacher before = teacherRepository.findAll().stream()
@@ -211,8 +211,8 @@ class TeacherAdminTest {
 
     @Test
     void teacherRole_forbiddenOnTeacherAdmin() throws Exception {
-        createAccount("tea_b05", "Passw0rd", Role.TEACHER, 1);
-        MockHttpSession session = login("tea_b05", "Passw0rd");
+        createAccount("tea_b05", "12345678a", Role.TEACHER, 1);
+        MockHttpSession session = login("tea_b05", "12345678a");
         mockMvc.perform(get("/api/teachers")
                         .session(session)
                         .param("page", "1")
@@ -227,7 +227,7 @@ class TeacherAdminTest {
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"T01098\",\"name\":\"归属甲\",\"gender\":\"男\"}")
+                        .content("{\"teacherNo\":\"T0101032020908\",\"name\":\"归属甲\",\"gender\":\"男\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 // @NotNull 校验由全局处理器返回统一文案"参数校验失败",字段级消息不出现在 $.message
@@ -236,23 +236,23 @@ class TeacherAdminTest {
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBodyWithCollege("T01098", "归属乙", "男", "99999", "", "", ""))
+                        .content(createBodyWithCollege("T0101032020908", "归属乙", "男", "99999", "", "", ""))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(9000))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("学院不存在")));
-        // B-12:工号学院位与归属学院不一致(T02090 是 02 学院位空闲号,归属 01) → 9000
+        // B-12:工号学院位与归属学院不一致(T0201032020901 是 02 学院位号,归属 01) → 9000
         mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBodyWithCollege("T02090", "归属丙", "男", String.valueOf(csCollegeId), "", "", ""))
+                        .content(createBodyWithCollege("T0201032020901", "归属丙", "男", String.valueOf(csCollegeId), "", "", ""))
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(9000))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("学院号")));
         // 全部未写入
         assertThat(teacherRepository.findAll().stream()
-                .filter(t -> List.of("T01098", "T02090").contains(t.getTeacherNo())).count()).isZero();
+                .filter(t -> List.of("T0101032020908", "T0201032020901").contains(t.getTeacherNo())).count()).isZero();
     }
 
     private String createBodyWithCollege(String teacherNo, String name, String gender,

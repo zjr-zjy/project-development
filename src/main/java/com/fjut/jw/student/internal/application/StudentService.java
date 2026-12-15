@@ -245,7 +245,7 @@ public class StudentService {
                     "学院号(2位)与专业号(4位)不匹配,专业号前两位应为学院号");
         }
         String prefix = "S" + college + major + String.format("%04d", enrollDate.getYear());
-        long seq = repository.countByStudentNoStartingWith(prefix) + 1;
+        long seq = repository.maxSeqByStudentNoPrefix(prefix) + 1;
         if (seq > 999) {
             throw new BusinessException(ErrorCode.PARAM_INVALID,
                     "学号流水号超出 3 位上限:" + prefix);

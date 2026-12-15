@@ -112,8 +112,8 @@ class EnrollmentRosterTest {
         createdTeacherNos.clear();
         createdStudentNos.clear();
         createdUsernames.clear();
-        createAccount("admin_d05", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_d05", "Passw0rd");
+        createAccount("admin_d05", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_d05", "12345678a");
 
         long teacherId = createTeacher("名单王老师");
         createOpenCourse("CS940", "名单校验课程甲", 60, teacherId);
@@ -215,7 +215,7 @@ class EnrollmentRosterTest {
 
         // 本课程任课教师:可看名单(setUp 创建的名单王老师,工号自动生成,从清理列表取)
         String ownerNo = createdTeacherNos.get(0);
-        MockHttpSession owner = login(ownerNo, ownerNo.substring(Math.max(0, ownerNo.length() - 6)));
+        MockHttpSession owner = login(ownerNo, "12345678a");
         mockMvc.perform(get("/api/enrollments/course/" + courseA)
                         .session(owner))
                 .andExpect(status().isOk())
@@ -226,7 +226,7 @@ class EnrollmentRosterTest {
         // (CS941 的任课教师仍是名单王老师,这里构造第二个教师验证越权)
         createTeacher("名单李老师");
         String otherNo = createdTeacherNos.get(createdTeacherNos.size() - 1);
-        MockHttpSession other = login(otherNo, otherNo.substring(Math.max(0, otherNo.length() - 6)));
+        MockHttpSession other = login(otherNo, "12345678a");
         mockMvc.perform(get("/api/enrollments/course/" + courseA)
                         .session(other))
                 .andExpect(status().isForbidden())
@@ -266,7 +266,7 @@ class EnrollmentRosterTest {
 
         // 教师导出:403(导出仅管理员,setUp 创建的名单王老师,工号自动生成)
         String ownerNo = createdTeacherNos.get(0);
-        MockHttpSession owner = login(ownerNo, ownerNo.substring(Math.max(0, ownerNo.length() - 6)));
+        MockHttpSession owner = login(ownerNo, "12345678a");
         mockMvc.perform(get("/api/enrollments/course/" + courseA + "/export")
                         .session(owner))
                 .andExpect(status().isForbidden())
@@ -383,7 +383,7 @@ class EnrollmentRosterTest {
         createdStudentNos.add(generatedNo);
         createdUsernames.add(generatedNo);
         studentNo = generatedNo;
-        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+        return login(generatedNo, "12345678a");
     }
 
     private void createAccount(String username, String password, Role role, Integer status) {

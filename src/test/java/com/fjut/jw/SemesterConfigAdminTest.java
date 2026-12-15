@@ -75,8 +75,8 @@ class SemesterConfigAdminTest {
         createdUsernames.clear();
         createMasterData(SEMESTER_A);
         createMasterData(SEMESTER_B);
-        createAccount("admin_c09", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_c09", "Passw0rd");
+        createAccount("admin_c09", "12345678a", Role.ADMIN);
+        adminSession = login("admin_c09", "12345678a");
     }
 
     @AfterEach
@@ -295,8 +295,8 @@ class SemesterConfigAdminTest {
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(0));
 
-        createAccount("stu_c09", "Passw0rd", Role.STUDENT);
-        MockHttpSession session = login("stu_c09", "Passw0rd");
+        createAccount("stu_c09", "12345678a", Role.STUDENT);
+        MockHttpSession session = login("stu_c09", "12345678a");
 
         mockMvc.perform(get("/api/semester-configs/" + SEMESTER_A).session(session))
                 .andExpect(status().isOk())

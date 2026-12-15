@@ -71,7 +71,7 @@ class StudentProfileTest {
         createdTeacherIds.clear();
         createdUsernames.clear();
         createAccount("admin_b08", Role.ADMIN, null);
-        adminSession = login("admin_b08", "Passw0rd");
+        adminSession = login("admin_b08", "12345678a");
     }
 
     @AfterEach
@@ -92,7 +92,7 @@ class StudentProfileTest {
     void student_seesOwnProfile_withFullContact() throws Exception {
         Student student = createStudentWithAccount("档案甲", "13999008111", "jia@school.edu");
         String generatedNo = student.getStudentNo();
-        studentSession = login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+        studentSession = login(generatedNo, "12345678a");
         mockMvc.perform(get("/api/students/me").session(studentSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -108,7 +108,7 @@ class StudentProfileTest {
     @Test
     void teacher_seesOwnProfile() throws Exception {
         Teacher teacher = createTeacherWithAccount("TB08001", "档案师", "13799009111");
-        teacherSession = login("TB08001", "Passw0rd");
+        teacherSession = login("TB08001", "12345678a");
         mockMvc.perform(get("/api/teachers/me").session(teacherSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -129,7 +129,7 @@ class StudentProfileTest {
     void studentRole_forbiddenOnTeacherMe() throws Exception {
         Student student = createStudentWithAccount("档案乙", "", "");
         String generatedNo = student.getStudentNo();
-        studentSession = login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+        studentSession = login(generatedNo, "12345678a");
         mockMvc.perform(get("/api/teachers/me").session(studentSession))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(1005));
@@ -192,7 +192,7 @@ class StudentProfileTest {
     private void createAccount(String username, Role role, Long refId) {
         UserAccount account = new UserAccount();
         account.setUsername(username);
-        account.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        account.setPasswordHash(passwordEncoder.encode("12345678a"));
         account.setRole(role);
         account.setStatus(1);
         account.setRefId(refId);

@@ -152,7 +152,7 @@ class ApplicationReviewTest {
         semesterRepository.save(semester);
 
         createAccount("admin_d11", Role.ADMIN);
-        adminSession = login("admin_d11", "Passw0rd");
+        adminSession = login("admin_d11", "12345678a");
 
         // 学生账户与学籍(2026-12-12 拍板扩展:学生可发起 Y/C/M)
         jdbcTemplate.update("DELETE FROM student WHERE id = ?", STUDENT_ID);
@@ -165,8 +165,8 @@ class ApplicationReviewTest {
         jdbcTemplate.update(
                 "INSERT INTO user_account (username, password_hash, role, ref_id, status)"
                         + " VALUES (?, ?, 'STUDENT', ?, 1)",
-                "student_d11", passwordEncoder.encode("Passw0rd"), STUDENT_ID);
-        studentSession = login("student_d11", "Passw0rd");
+                "student_d11", passwordEncoder.encode("12345678a"), STUDENT_ID);
+        studentSession = login("student_d11", "12345678a");
 
         // 节次配置(默认 10 节,管理员端点)
         mockMvc.perform(post("/api/semester-configs")
@@ -197,7 +197,7 @@ class ApplicationReviewTest {
         // 回读自动生成工号(登录与清理用)
         teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         usernames.add(teacherNo);
-        teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
+        teacherSession = login(teacherNo, "12345678a");
     }
 
     @AfterEach
@@ -535,7 +535,7 @@ class ApplicationReviewTest {
         accountRepository.findByUsername(username).ifPresent(accountRepository::delete);
         UserAccount account = new UserAccount();
         account.setUsername(username);
-        account.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        account.setPasswordHash(passwordEncoder.encode("12345678a"));
         account.setRole(role);
         account.setStatus(1);
         accountRepository.save(account);

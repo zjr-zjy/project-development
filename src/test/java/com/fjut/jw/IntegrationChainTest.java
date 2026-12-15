@@ -118,8 +118,8 @@ class IntegrationChainTest {
         teacherNos.clear();
         studentNos.clear();
         usernames.clear();
-        createAccount(ADMIN_USERNAME, "Passw0rd", Role.ADMIN);
-        adminSession = login(ADMIN_USERNAME, "Passw0rd");
+        createAccount(ADMIN_USERNAME, "12345678a", Role.ADMIN);
+        adminSession = login(ADMIN_USERNAME, "12345678a");
     }
 
     @AfterEach
@@ -328,7 +328,7 @@ class IntegrationChainTest {
     }
 
     private MockHttpSession teacherSession(String teacherNo) throws Exception {
-        return login(teacherNo, teacherNo.substring(teacherNo.length() - 6));
+        return login(teacherNo, "12345678a");
     }
 
     private void createAccount(String username, String password, Role role) {
@@ -412,8 +412,8 @@ class IntegrationChainTest {
         studentNos.add(generatedNo);
         usernames.add(generatedNo);
         studentNo = generatedNo;
-        // 关联账户初始密码为学号后 6 位
-        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+        // 关联账户初始密码为 12345678a
+        return login(generatedNo, "12345678a");
     }
 
     private MockHttpSession login(String username, String password) throws Exception {

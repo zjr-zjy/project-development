@@ -69,8 +69,8 @@ class CourseRecountFailureTest {
                 .forEach(courseRepository::delete);
         createdCourseIds.clear();
         createdUsernames.clear();
-        createAccount("admin_c04f", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_c04f", "Passw0rd");
+        createAccount("admin_c04f", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_c04f", "12345678a");
     }
 
     @AfterEach

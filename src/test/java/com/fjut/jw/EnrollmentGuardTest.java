@@ -102,8 +102,8 @@ class EnrollmentGuardTest {
         createdTeacherNos.clear();
         createdStudentNos.clear();
         createdUsernames.clear();
-        createAccount("admin_guard", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_guard", "Passw0rd");
+        createAccount("admin_guard", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_guard", "12345678a");
     }
 
     @AfterEach
@@ -331,8 +331,8 @@ class EnrollmentGuardTest {
         String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
         createdStudentNos.add(generatedNo);
         createdUsernames.add(generatedNo);
-        // 关联账户初始密码为学号后 6 位
-        String initialPassword = generatedNo.substring(generatedNo.length() - 6);
+        // 关联账户初始密码为 12345678a
+        String initialPassword = "12345678a";
         return login(generatedNo, initialPassword);
     }
 

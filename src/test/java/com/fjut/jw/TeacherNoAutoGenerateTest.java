@@ -64,13 +64,15 @@ class TeacherNoAutoGenerateTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        // 防御性清理共享库可能残留的 admin_tno,再建档
+        accountRepository.findByUsername("admin_tno").ifPresent(accountRepository::delete);
         UserAccount admin = new UserAccount();
         admin.setUsername("admin_tno");
-        admin.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        admin.setPasswordHash(passwordEncoder.encode("12345678a"));
         admin.setRole(Role.ADMIN);
         admin.setStatus(1);
         accountRepository.save(admin);
-        adminSession = login("admin_tno", "Passw0rd");
+        adminSession = login("admin_tno", "12345678a");
         college01Id = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo()))
                 .findFirst().orElseThrow().id();

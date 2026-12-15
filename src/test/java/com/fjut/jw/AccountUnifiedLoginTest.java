@@ -84,7 +84,7 @@ class AccountUnifiedLoginTest {
         accountRepository.findByUsername("admin_b10u").ifPresent(accountRepository::delete);
         UserAccount admin = new UserAccount();
         admin.setUsername("admin_b10u");
-        admin.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        admin.setPasswordHash(passwordEncoder.encode("12345678a"));
         admin.setRole(Role.ADMIN);
         admin.setRefId(1L);
         admin.setStatus(1);
@@ -134,14 +134,14 @@ class AccountUnifiedLoginTest {
         // 管理员工号口径:A + 学院位 00 + 流水号(3 位),编号规则全局约定(A-12/B-10)
         mockMvc.perform(post("/api/admin/users").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"username\":\"" + ADMIN_NO + "\",\"password\":\"Passw0rd\","
+                        .content("{\"username\":\"" + ADMIN_NO + "\",\"password\":\"12345678a\","
                                 + "\"role\":\"ADMIN\",\"displayName\":\"教务管理员\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
         createdUsernames.add(ADMIN_NO);
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + ADMIN_NO + "\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"" + ADMIN_NO + "\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -170,7 +170,7 @@ class AccountUnifiedLoginTest {
         resetPasswordTo(LEGACY_STUDENT_NO);
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + LEGACY_STUDENT_NO + "\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"" + LEGACY_STUDENT_NO + "\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -187,7 +187,7 @@ class AccountUnifiedLoginTest {
         resetPasswordTo(generatedNo);
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + generatedNo + "\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"" + generatedNo + "\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -222,7 +222,7 @@ class AccountUnifiedLoginTest {
         resetPasswordTo(teacherNo);
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + teacherNo + "\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"" + teacherNo + "\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -231,10 +231,10 @@ class AccountUnifiedLoginTest {
 
     // ---------- 辅助 ----------
 
-    /** 关联账户初始密码为编号后 6 位(AccountApiImpl 口径);测试统一重置为 Passw0rd,聚焦登录名口径 */
+    /** 关联账户初始密码为 12345678a(AccountApiImpl 口径);测试统一重置为 12345678a,聚焦登录名口径 */
     private void resetPasswordTo(String username) {
         UserAccount account = accountRepository.findByUsername(username).orElseThrow();
-        account.setPasswordHash(passwordEncoder.encode("Passw0rd"));
+        account.setPasswordHash(passwordEncoder.encode("12345678a"));
         accountRepository.save(account);
     }
 
@@ -260,7 +260,7 @@ class AccountUnifiedLoginTest {
     private MockHttpSession login(String username) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"Passw0rd\"}")
+                        .content("{\"username\":\"" + username + "\",\"password\":\"12345678a\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))

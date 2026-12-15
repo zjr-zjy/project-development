@@ -110,8 +110,8 @@ class PerformanceAcceptanceTest {
         jdbcTemplate.update(
                 "DELETE g FROM grade g LEFT JOIN enrollment e ON g.enrollment_id = e.id WHERE e.id IS NULL");
         clearTestData();
-        createAccount(ADMIN_USERNAME, "Passw0rd", Role.ADMIN);
-        adminSession = login(ADMIN_USERNAME, "Passw0rd");
+        createAccount(ADMIN_USERNAME, "12345678a", Role.ADMIN);
+        adminSession = login(ADMIN_USERNAME, "12345678a");
     }
 
     @AfterEach
@@ -162,7 +162,7 @@ class PerformanceAcceptanceTest {
         List<MockHttpSession> sessions = new ArrayList<>();
         for (int i = 1; i <= users; i++) {
             String generatedNo = createStudent("并发学生" + i);
-            sessions.add(login(generatedNo, generatedNo.substring(generatedNo.length() - 6)));
+            sessions.add(login(generatedNo, "12345678a"));
         }
 
         List<Long> queryDurations = Collections.synchronizedList(new ArrayList<>());
@@ -254,7 +254,7 @@ class PerformanceAcceptanceTest {
     void batchSave100Grades_nfrP04() throws Exception {
         long teacherId = createTeacher("性能压测教师丙");
         String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
-        MockHttpSession teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
+        MockHttpSession teacherSession = login(teacherNo, "12345678a");
         long courseId = createOpenCourse("LF04PC01", 120, teacherId);
         for (int i = 0; i < 100; i++) {
             createStudent("批量学生" + i);

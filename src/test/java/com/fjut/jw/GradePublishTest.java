@@ -114,12 +114,12 @@ class GradePublishTest {
         teacherNos.clear();
         usernames.clear();
 
-        createAccount("admin_e05", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_e05", "Passw0rd");
+        createAccount("admin_e05", "12345678a", Role.ADMIN);
+        adminSession = login("admin_e05", "12345678a");
 
         teacherId = createTeacher("发布陈老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
-        teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
+        teacherSession = login(generatedNo, "12345678a");
         courseId = createCourse("GE9101", teacherId, "2026-2027-1");
         futureSemesterCourseId = createCourse("GE9102", teacherId, "2099-2100-1");
     }
@@ -218,7 +218,7 @@ class GradePublishTest {
     void publish_notOwner_returns403() throws Exception {
         long otherTeacherId = createTeacher("发布刘老师");
         String otherNo = teacherRepository.findById(otherTeacherId).orElseThrow().getTeacherNo();
-        MockHttpSession otherTeacher = login(otherNo, otherNo.substring(Math.max(0, otherNo.length() - 6)));
+        MockHttpSession otherTeacher = login(otherNo, "12345678a");
 
         mockMvc.perform(post("/api/grades/course/" + courseId + "/publish")
                         .session(otherTeacher)
@@ -340,7 +340,7 @@ class GradePublishTest {
         // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
         String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
         usernames.add(generatedNo);
-        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+        return login(generatedNo, "12345678a");
     }
 
     private MockHttpSession login(String username, String password) throws Exception {

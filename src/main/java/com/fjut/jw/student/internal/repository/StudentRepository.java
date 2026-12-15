@@ -3,6 +3,7 @@ package com.fjut.jw.student.internal.repository;
 import com.fjut.jw.student.internal.model.Student;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
 
 /**
  * 学生档案数据访问。分页组合查询通过 Specification 实现;
@@ -15,6 +16,11 @@ public interface StudentRepository extends JpaRepository<Student, Long>, JpaSpec
 
     boolean existsByStudentNo(String studentNo);
 
-    /** 学号生成种子:同前缀(S+学院号+专业号+入学年份)已用流水计数,学生不物理删除,计数即最大流水号 */
-    long countByStudentNoStartingWith(String prefix);
+    /**
+     * 学号生成种子:同前缀(S+学院号+专业号+入学年份)下已用最大流水号。
+     * 用 MAX 而非 COUNT:学生可能被删除(导入回滚/测试清理),计数会低估流水导致撞号,取前缀下末 3 位最大值。
+     */
+    @Query(value = "SELECT COALESCE(MAX(CAST(RIGHT(student_no, 3) AS UNSIGNED)), 0) "
+            + "FROM student WHERE student_no LIKE CONCAT(?1, '%')", nativeQuery = true)
+    long maxSeqByStudentNoPrefix(String prefix);
 }

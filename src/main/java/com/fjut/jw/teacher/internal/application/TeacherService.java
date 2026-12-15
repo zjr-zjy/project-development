@@ -37,11 +37,11 @@ import java.util.stream.Collectors;
  * 教师档案业务(FR-TEA-01/02,角色 B)。
  * 新增与账户创建在同一事务内:AccountApi 失败则教师记录一并回滚,不产生无账户档案。
  * 工号创建后不可修改;教师不物理删除,停用处理在 B-06 提供。
- * B-12 归属增强:新数据强制学院归属(CollegeApi 校验),工号须为 T+学院号(2位)+流水(3位)且与归属学院一致,
- * department 文本由学院名落库保持与回填口径一致。
+ * B-12 归属增强:新数据强制学院归属(CollegeApi 校验),工号须为 14 位(T+学院号2位+专业号4位+入职年份4位+流水3位)
+ * 且学院位与归属学院一致,department 文本由学院名落库保持与回填口径一致。
  * 工号自动生成改造(V7010):前端新增教师不再手填工号,管理员选学院+专业+入职时间,工号按
  * T+学院号(2位)+专业号(4位)+入职年份(4位)+流水(3位) 自动生成,流水按同前缀从 001 递增;
- * 显式工号路径(API/测试造数)保持旧规则兼容。
+ * 显式工号路径(API/测试造数)同样按 14 位新格式校验,majorId/hireDate 不强制落库。
  */
 @Service
 public class TeacherService {
@@ -61,7 +61,7 @@ public class TeacherService {
 
     /**
      * 新增教师并创建关联账户(用户名=工号),同一事务。
-     * 工号二选一路径:①显式工号(API/测试造数兼容)沿用旧规则 T+学院号(2位)+流水(3位);
+     * 工号二选一路径:①显式工号(API/测试造数兼容)同样须为 14 位新格式(T+学院号2位+专业号4位+入职年份4位+流水3位);
      * ②不传则自动生成(前端新路径):majorId 与 hireDate 必填,工号=T+学院号(2位)+专业号(4位)+入职年份(4位)+流水(3位)。
      * B-12:collegeId 必填且必须存在;两种路径均校验工号学院位与学院一致;department 由学院名落库。
      */
@@ -136,8 +136,8 @@ public class TeacherService {
     }
 
     /**
-     * B-12:工号学院位校验——工号第 1~2 位数字须与学院号一致(如 T01001 属 01 学院);
-     * 自动生成工号(T+学院号2位+专业号4位+年份4位+流水3位)前缀天然满足本规则。
+     * B-12:工号学院位校验——工号第 1~2 位数字须与学院号一致(如 T01012020001 属 01 学院);
+     * 自动生成与显式工号均按 14 位新格式(T+学院号2位+专业号4位+年份4位+流水3位),前缀天然满足本规则。
      */
     private void checkTeacherNoMatchesCollege(String teacherNo, CollegeDto college) {
         String collegePart = teacherNo.substring(1, 3);
@@ -174,13 +174,13 @@ public class TeacherService {
 
     /**
      * 工号生成种子:T+学院号(2位)+专业号(4位)+入职年份(4位)+流水(3位),共 14 位;
-     * 流水按"学院+专业+入职年份"前缀从 001 递增(教师不物理删除,前缀计数即最大流水号),超 999 报错;
-     * 并发竞态由 uk_teacher_no 唯一键兜底。
+     * 流水按"学院+专业+入职年份"前缀从 001 递增,取前缀下末 3 位最大值+1(行可能被删除,计数会低估导致撞号),
+     * 超 999 报错;并发竞态由 uk_teacher_no 唯一键兜底。
      */
     private String nextTeacherNo(CollegeDto college, MajorDto major, LocalDate hireDate) {
         String prefix = "T" + college.collegeNo() + major.majorNo()
                 + String.format("%04d", hireDate.getYear());
-        long seq = repository.countByTeacherNoStartingWith(prefix) + 1;
+        long seq = repository.maxSeqByTeacherNoPrefix(prefix) + 1;
         if (seq > 999) {
             throw new BusinessException(ErrorCode.PARAM_INVALID,
                     "工号流水号超出 3 位上限:" + prefix);

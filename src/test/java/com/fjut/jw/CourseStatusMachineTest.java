@@ -83,8 +83,8 @@ class CourseStatusMachineTest {
         createdCourseIds.clear();
         createdTeacherNos.clear();
         createdUsernames.clear();
-        createAccount("admin_c03", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_c03", "Passw0rd");
+        createAccount("admin_c03", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_c03", "12345678a");
     }
 
     @AfterEach
@@ -184,8 +184,8 @@ class CourseStatusMachineTest {
 
     @Test
     void teacherRole_forbiddenOnStatusChange() throws Exception {
-        createAccount("tea_c03", "Passw0rd", Role.TEACHER, 1);
-        MockHttpSession session = login("tea_c03", "Passw0rd");
+        createAccount("tea_c03", "12345678a", Role.TEACHER, 1);
+        MockHttpSession session = login("tea_c03", "12345678a");
         mockMvc.perform(patch("/api/courses/1/status")
                         .session(session)
                         .contentType(MediaType.APPLICATION_JSON)

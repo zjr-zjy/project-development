@@ -105,8 +105,8 @@ class EnrollmentDropTest {
         createdTeacherNos.clear();
         createdStudentNos.clear();
         createdUsernames.clear();
-        createAccount("admin_d04", "Passw0rd", Role.ADMIN, 1);
-        adminSession = login("admin_d04", "Passw0rd");
+        createAccount("admin_d04", "12345678a", Role.ADMIN, 1);
+        adminSession = login("admin_d04", "12345678a");
     }
 
     @AfterEach
@@ -330,9 +330,9 @@ class EnrollmentDropTest {
     }
 
     private MockHttpSession teacherSession(long teacherId) throws Exception {
-        // 教师已由调用方 createTeacher 创建,此处仅登录;用户名=自动工号,初始密码为工号后 6 位
+        // 教师已由调用方 createTeacher 创建,此处仅登录;用户名=自动工号,初始密码为 12345678a
         String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
-        return login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
+        return login(teacherNo, "12345678a");
     }
 
     private long createTeacher(String name) throws Exception {
@@ -405,8 +405,8 @@ class EnrollmentDropTest {
         String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
         createdStudentNos.add(generatedNo);
         createdUsernames.add(generatedNo);
-        // 关联账户初始密码为学号后 6 位
-        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+        // 关联账户初始密码为 12345678a
+        return login(generatedNo, "12345678a");
     }
 
     private void createAccount(String username, String password, Role role, Integer status) {

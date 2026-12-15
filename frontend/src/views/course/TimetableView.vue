@@ -25,7 +25,7 @@
       <a-input
         v-if="activeTab === 'mine' && store.user?.role === 'ADMIN'"
         v-model:value="adminStudentNo"
-        placeholder="学号代查,如 202201011001"
+        placeholder="学号代查,如 S0101032022001"
         style="width: 200px"
         @press-enter="loadTimetable"
       />

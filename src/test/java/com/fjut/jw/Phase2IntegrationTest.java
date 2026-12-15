@@ -127,8 +127,8 @@ class Phase2IntegrationTest {
     void setUp() throws Exception {
         cleanLeftover();
         createSemesterMaster();
-        createAccount("le6_admin", "Passw0rd", Role.ADMIN, null);
-        adminSession = login("le6_admin", "Passw0rd");
+        createAccount("le6_admin", "12345678a", Role.ADMIN, null);
+        adminSession = login("le6_admin", "12345678a");
         mockMvc.perform(post("/api/semester-configs").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"semesterCode\":\"" + SEMESTER + "\"}")
@@ -143,9 +143,9 @@ class Phase2IntegrationTest {
         studentAId = createStudent();
         String teacherANo = teacherRepository.findById(teacherAId).orElseThrow().getTeacherNo();
         String teacherBNo = teacherRepository.findById(teacherBId).orElseThrow().getTeacherNo();
-        teacherASession = login(teacherANo, teacherANo.substring(Math.max(0, teacherANo.length() - 6)));
-        teacherBSession = login(teacherBNo, teacherBNo.substring(Math.max(0, teacherBNo.length() - 6)));
-        studentASession = login(STU_A_NO, "Passw0rd");
+        teacherASession = login(teacherANo, "12345678a");
+        teacherBSession = login(teacherBNo, "12345678a");
+        studentASession = login(STU_A_NO, "12345678a");
     }
 
     @AfterEach
@@ -423,7 +423,7 @@ class Phase2IntegrationTest {
         student.setStatus("在读");
         student.setEnrollDate(LocalDate.of(2099, 9, 1));
         Long id = studentRepository.save(student).getId();
-        createAccount(STU_A_NO, "Passw0rd", Role.STUDENT, id);
+        createAccount(STU_A_NO, "12345678a", Role.STUDENT, id);
         return id;
     }
 

@@ -35,7 +35,7 @@ public class AccountApiImpl implements AccountApi {
         }
         UserAccount account = new UserAccount();
         account.setUsername(username);
-        // 初始密码默认为学号/工号后 6 位,首次登录后由用户自行修改
+        // 初始密码统一为 12345678a,首次登录后由用户自行修改
         account.setPasswordHash(passwordEncoder.encode(initialPassword(username)));
         account.setRole(role);
         account.setRefId(refId);
@@ -67,7 +67,6 @@ public class AccountApiImpl implements AccountApi {
     }
 
     private String initialPassword(String username) {
-        int len = username.length();
-        return username.substring(Math.max(0, len - 6));
+        return "12345678a";
     }
 }

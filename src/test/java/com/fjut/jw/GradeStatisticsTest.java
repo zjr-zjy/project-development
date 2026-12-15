@@ -119,12 +119,12 @@ class GradeStatisticsTest {
         teacherNos.clear();
         usernames.clear();
 
-        createAccount("admin_e09", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_e09", "Passw0rd");
+        createAccount("admin_e09", "12345678a", Role.ADMIN);
+        adminSession = login("admin_e09", "12345678a");
 
         teacherId = createTeacher("统计周老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
-        teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
+        teacherSession = login(generatedNo, "12345678a");
         courseId1 = createCourse("GS9101", teacherId, "2026-2027-1");
         courseId2 = createCourse("GS9102", teacherId, "2027-2028-1");
 
@@ -216,14 +216,14 @@ class GradeStatisticsTest {
     void courseStatistics_teacherOwnershipGuard() throws Exception {
         long otherTeacherId = createTeacher("统计吴老师");
         String otherNo = teacherRepository.findById(otherTeacherId).orElseThrow().getTeacherNo();
-        MockHttpSession otherTeacher = login(otherNo, otherNo.substring(Math.max(0, otherNo.length() - 6)));
+        MockHttpSession otherTeacher = login(otherNo, "12345678a");
 
         mockMvc.perform(get("/api/grades/statistics/course/" + courseId1).session(otherTeacher))
                 .andExpect(status().isForbidden());
 
         long s7 = createStudent("统计己");
         String s7No = studentRepository.findById(s7).orElseThrow().getStudentNo();
-        MockHttpSession student = login(s7No, s7No.substring(s7No.length() - 6));
+        MockHttpSession student = login(s7No, "12345678a");
         mockMvc.perform(get("/api/grades/statistics/course/" + courseId1).session(student))
                 .andExpect(status().isForbidden());
 
@@ -260,7 +260,7 @@ class GradeStatisticsTest {
         // 其他教师:仅限本人课程(无课程在该班级学期内) → 学生数 0
         long otherTeacherId = createTeacher("统计郑老师");
         String otherNo = teacherRepository.findById(otherTeacherId).orElseThrow().getTeacherNo();
-        MockHttpSession otherTeacher = login(otherNo, otherNo.substring(Math.max(0, otherNo.length() - 6)));
+        MockHttpSession otherTeacher = login(otherNo, "12345678a");
         mockMvc.perform(get("/api/grades/statistics/class")
                         .param("className", "网工2401")
                         .param("semester", "2026-2027-1")

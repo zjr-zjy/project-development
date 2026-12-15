@@ -118,12 +118,12 @@ class GradeRatioTest {
         usernames.clear();
         touchedRatioCourseNos.clear();
 
-        createAccount("admin_e11", "Passw0rd", Role.ADMIN);
-        adminSession = login("admin_e11", "Passw0rd");
+        createAccount("admin_e11", "12345678a", Role.ADMIN);
+        adminSession = login("admin_e11", "12345678a");
 
         teacherId = createTeacher("比例王老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
-        teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
+        teacherSession = login(generatedNo, "12345678a");
         activePeriodCourseId = createCourse("GR9001", teacherId, "2026-2027-1");
         futurePeriodCourseId = createCourse("GR9002", teacherId, "2099-2100-1");
     }
@@ -185,7 +185,7 @@ class GradeRatioTest {
     void teacher_setRatio_notOwner_returns403() throws Exception {
         long otherTeacherId = createTeacher("比例李老师");
         String otherNo = teacherRepository.findById(otherTeacherId).orElseThrow().getTeacherNo();
-        MockHttpSession otherTeacher = login(otherNo, otherNo.substring(Math.max(0, otherNo.length() - 6)));
+        MockHttpSession otherTeacher = login(otherNo, "12345678a");
 
         mockMvc.perform(put("/api/grade-ratios/course/" + futurePeriodCourseId)
                         .session(otherTeacher)
@@ -424,7 +424,7 @@ class GradeRatioTest {
         // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
         String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
         usernames.add(generatedNo);
-        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
+        return login(generatedNo, "12345678a");
     }
 
     private MockHttpSession login(String username, String password) throws Exception {
