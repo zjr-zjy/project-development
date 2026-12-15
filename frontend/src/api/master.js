@@ -31,3 +31,20 @@ export function updateMajor(id, payload) {
 export function deleteMajor(id) {
   return request.delete(`/majors/${id}`)
 }
+
+/** 学期主数据(FR-A2-B01):起止日期/教学周/停课周维护,学期码创建后不可改,isCurrent 置位自动唯一切换 */
+export function listSemesters(params) {
+  return request.get('/semesters', { params })
+}
+
+export function createSemester(payload) {
+  return request.post('/semesters', payload)
+}
+
+export function updateSemester(id, payload) {
+  return request.put(`/semesters/${id}`, payload)
+}
+
+export function deleteSemester(id) {
+  return request.delete(`/semesters/${id}`)
+}
