@@ -36,4 +36,11 @@ public interface CourseScheduleRepository
     long countByVenueIdAndSemesterAndDayOfWeekAndSectionStartAndWeeks(
             String venueId, String semester, Integer dayOfWeek,
             Integer sectionStart, String weeks);
+
+    /** 按课程集合取全部排课行(二期走查加固,D 选课时间冲突判定行集) */
+    List<CourseSchedule> findByCourseIdIn(java.util.Collection<Long> courseIds);
+
+    /** 同学期指定场地集合的全部排课行(二期走查加固,D 选课教室占用判定行集) */
+    List<CourseSchedule> findBySemesterAndVenueIdIn(String semester,
+                                                    java.util.Collection<String> venueIds);
 }

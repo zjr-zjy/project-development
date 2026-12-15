@@ -171,7 +171,8 @@ public class ApplicationSideEffects {
             changes.add(new ProfilePort.ProfileFieldChange(
                     item.path("field").asText(), item.path("newValue").asText()));
         }
-        if (applicantNo.matches("T\\d{5}")) {
+        // 教师申请人判定兼容新旧工号口径:6 位 T+学院号(2)+流水(3) 与 14 位自动工号 T+学院号(2)+专业号(4)+年份(4)+流水(3)
+        if (applicantNo.matches("T\\d{5}|T\\d{13}")) {
             TeacherOptionDto teacher = requireTeacher(applicantNo);
             profilePort.updateProfile(teacher.id(), changes);
             return;

@@ -34,7 +34,7 @@ const form = reactive({
 })
 
 const rules = {
-  courseNo: [{ required: true, message: '请输入课程编号' }, { max: 20, message: '不超过 20 字符' }],
+  courseNo: [{ max: 20, message: '不超过 20 字符' }],
   name: [{ required: true, message: '请输入课程名称' }, { max: 100, message: '不超过 100 字符' }],
   credits: [{ required: true, message: '请输入学分' }],
   hours: [{ required: true, message: '请输入学时' }],
@@ -138,7 +138,7 @@ async function handleOk() {
       <a-row :gutter="12">
         <a-col :span="12">
           <a-form-item label="课程编号" name="courseNo">
-            <a-input v-model:value="form.courseNo" :disabled="mode === 'edit'" placeholder="学校统一编号" />
+            <a-input v-model:value="form.courseNo" :disabled="mode === 'edit'" placeholder="留空则自动生成K课程号" />
           </a-form-item>
         </a-col>
         <a-col :span="12">

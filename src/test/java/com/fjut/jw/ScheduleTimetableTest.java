@@ -95,15 +95,25 @@ class ScheduleTimetableTest {
     private com.fjut.jw.student.CollegeApi collegeApi;
 
     @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     private Long college01Id;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
+
+    /** 教师A生成工号(登录、ownerId 断言与管理员代查用) */
+    private String teacherANo;
 
     private final List<Long> createdCourseIds = new ArrayList<>();
     private final List<Long> createdEnrollmentIds = new ArrayList<>();
     private final List<Long> createdStudentIds = new ArrayList<>();
     private final List<Long> createdScheduleIds = new ArrayList<>();
     private final List<String> createdUsernames = new ArrayList<>();
+    private final List<String> createdTeacherNos = new ArrayList<>();
 
     private MockHttpSession adminSession;
     private MockHttpSession studentASession;
@@ -122,6 +132,7 @@ class ScheduleTimetableTest {
         createdStudentIds.clear();
         createdScheduleIds.clear();
         createdUsernames.clear();
+        createdTeacherNos.clear();
         createSemesterMaster(SEMESTER);
         createSemesterMaster(SEMESTER_NO_CONFIG);
         createAccount("admin_c12", "Passw0rd", Role.ADMIN, null);
@@ -140,16 +151,18 @@ class ScheduleTimetableTest {
                 .findFirst()
                 .orElseThrow()
                 .id());
+        csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
         teacherAId = createTeacher(TEACHER_A, "课表王老师");
         long teacherBId = createTeacher(TEACHER_B, "课表李老师");
+        teacherANo = teacherRepository.findById(teacherAId).orElseThrow().getTeacherNo();
         courseAId = createCourse("CS311", "课表课程A", teacherAId);
         courseBId = createCourse("CS312", "课表课程B", teacherBId);
         studentAId = createStudent(STU_A_NO, "课表小明");
         studentBId = createStudent(STU_B_NO, "课表小红");
 
         studentASession = login(STU_A_NO, "Passw0rd");
-        // 教师自动账号初始密码 = 工号(AccountApiImpl.initialPassword,B-12 工号共 6 位)
-        teacherASession = login(TEACHER_A, TEACHER_A);
+        // 教师自动账号初始密码 = 工号后 6 位(AccountApiImpl.initialPassword)
+        teacherASession = login(teacherANo, teacherANo.substring(Math.max(0, teacherANo.length() - 6)));
     }
 
     @AfterEach
@@ -175,12 +188,12 @@ class ScheduleTimetableTest {
                 .filter(s -> STU_A_NO.equals(s.getStudentNo()) || STU_B_NO.equals(s.getStudentNo()))
                 .forEach(studentRepository::delete);
         teacherRepository.findAll().stream()
-                .filter(t -> TEACHER_A.equals(t.getTeacherNo()) || TEACHER_B.equals(t.getTeacherNo()))
+                .filter(t -> createdTeacherNos.contains(t.getTeacherNo()))
                 .forEach(teacherRepository::delete);
         accountRepository.findByUsername(STU_A_NO).ifPresent(accountRepository::delete);
         accountRepository.findByUsername(STU_B_NO).ifPresent(accountRepository::delete);
-        accountRepository.findByUsername(TEACHER_A).ifPresent(accountRepository::delete);
-        accountRepository.findByUsername(TEACHER_B).ifPresent(accountRepository::delete);
+        createdTeacherNos.forEach(no ->
+                accountRepository.findByUsername(no).ifPresent(accountRepository::delete));
     }
 
     /** 学生本人课表:有效选课→排课,节次时间映射随课表返回;管理员按学号代查一致 */
@@ -244,7 +257,7 @@ class ScheduleTimetableTest {
         mockMvc.perform(get("/api/schedules/teacher").session(teacherASession)
                         .param("semester", SEMESTER))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.ownerId").value(TEACHER_A))
+                .andExpect(jsonPath("$.data.ownerId").value(teacherANo))
                 .andExpect(jsonPath("$.data.ownerName").value("课表王老师"))
                 .andExpect(jsonPath("$.data.entries.length()").value(1))
                 .andExpect(jsonPath("$.data.entries[0].courseNo").value("CS311"));
@@ -258,7 +271,7 @@ class ScheduleTimetableTest {
 
         // 管理员代查教师课表
         mockMvc.perform(get("/api/schedules/teacher").session(adminSession)
-                        .param("teacherNo", TEACHER_A).param("semester", SEMESTER))
+                        .param("teacherNo", teacherANo).param("semester", SEMESTER))
                 .andExpect(jsonPath("$.data.entries.length()").value(1));
     }
 
@@ -359,19 +372,22 @@ class ScheduleTimetableTest {
     }
 
     private long createTeacher(String teacherNo, String name) throws Exception {
-        // B-12 归属增强契约:collegeId 必填,工号 T+学院号+流水(6位),department 服务端按学院落库
+        // B-12 归属增强契约:collegeId 必填;不传工号由后端自动生成(T+学院号+专业号+入职年份+流水)
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":" + college01Id + "}")
+                        .content("{\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"collegeId\":" + college01Id
+                                + ",\"majorId\":" + csMajorId + ",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        // 教师账号由教师创建流程自动建立(username=工号,初始密码=工号),测试无需手动创建
-        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+        // 教师账号由教师创建流程自动建立(username=工号,初始密码=工号后 6 位),测试无需手动创建
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        createdTeacherNos.add(teacherRepository.findById(id).orElseThrow().getTeacherNo());
+        return id;
     }
 
     private long createCourse(String courseNo, String name, long teacherId) throws Exception {

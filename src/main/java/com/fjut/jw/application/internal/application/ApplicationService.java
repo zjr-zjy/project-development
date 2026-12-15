@@ -7,6 +7,9 @@ import com.fjut.jw.shared.common.BusinessException;
 import com.fjut.jw.shared.common.ErrorCode;
 import com.fjut.jw.shared.security.CurrentUserDto;
 import com.fjut.jw.shared.security.CurrentUserService;
+import com.fjut.jw.shared.security.Role;
+import com.fjut.jw.student.StudentApi;
+import com.fjut.jw.teacher.TeacherApi;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,13 +36,19 @@ public class ApplicationService {
     private final ApplicationRepository applicationRepository;
     private final ApplicationSideEffects sideEffects;
     private final CurrentUserService currentUserService;
+    private final TeacherApi teacherApi;
+    private final StudentApi studentApi;
 
     public ApplicationService(ApplicationRepository applicationRepository,
                               ApplicationSideEffects sideEffects,
-                              CurrentUserService currentUserService) {
+                              CurrentUserService currentUserService,
+                              TeacherApi teacherApi,
+                              StudentApi studentApi) {
         this.applicationRepository = applicationRepository;
         this.sideEffects = sideEffects;
         this.currentUserService = currentUserService;
+        this.teacherApi = teacherApi;
+        this.studentApi = studentApi;
     }
 
     /**
@@ -94,6 +103,24 @@ public class ApplicationService {
         application.setReviewTime(LocalDateTime.now());
         application.setRejectReason(reason);
         return application;
+    }
+
+    /**
+     * 撤回当前登录用户本人的申请:按当前会话解析教师工号/学生学号,
+     * 再走 withdraw 的归属与状态校验;管理员无申请入口,按 7007 处理。
+     */
+    @Transactional
+    public Application withdrawCurrent(String appId) {
+        CurrentUserDto user = currentUserService.currentUser();
+        String applicantNo;
+        if (user.role() == Role.TEACHER) {
+            applicantNo = teacherApi.getBasic(user.refId()).teacherNo();
+        } else if (user.role() == Role.STUDENT) {
+            applicantNo = studentApi.getBasic(user.refId()).studentNo();
+        } else {
+            throw new BusinessException(ErrorCode.APPLICATION_NOT_FOUND);
+        }
+        return withdraw(appId, applicantNo);
     }
 
     /**

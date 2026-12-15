@@ -21,4 +21,9 @@ public interface VenueBookingRepository extends JpaRepository<VenueBooking, Long
      * 取某场地某日期的全部占用(含已撤销,供冲突校验与占用查询使用)。
      */
     List<VenueBooking> findByVenueIdAndBookDate(String venueId, java.time.LocalDate bookDate);
+
+    /**
+     * 按申请号集合取指定状态的占用(我的占用查询:本人 Y 类申请 → ACTIVE 占用),按 booking_id 升序。
+     */
+    List<VenueBooking> findByAppIdInAndStatusOrderByBookingIdAsc(List<String> appIds, String status);
 }

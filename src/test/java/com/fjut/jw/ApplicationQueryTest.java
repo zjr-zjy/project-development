@@ -10,6 +10,8 @@ import com.fjut.jw.shared.internal.model.UserAccount;
 import com.fjut.jw.shared.internal.repository.UserAccountRepository;
 import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.student.CollegeApi;
+import com.fjut.jw.student.MajorApi;
+import com.fjut.jw.student.MajorDto;
 import com.fjut.jw.teacher.internal.repository.TeacherRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +76,12 @@ class ApplicationQueryTest {
     @Autowired
     private TeacherRepository teacherRepository;
 
+    @Autowired
+    private MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属与清理前缀,MajorDto.id 为字符串契约) */
+    private MajorDto csMajor;
+
     private MockHttpSession teacherSession;
     private MockHttpSession adminSession;
     private MockHttpSession studentSession;
@@ -97,8 +105,9 @@ class ApplicationQueryTest {
         adminSession = login("admin_d13", "Passw0rd");
         studentSession = login("student_d13", "Passw0rd");
 
-        createTeacher(TEACHER_NO, "D13查询教师");
-        teacherSession = login(TEACHER_NO, TEACHER_NO);
+        String teacherNo = createTeacher(TEACHER_NO, "D13查询教师");
+        // 关联账户初始密码为工号后 6 位
+        teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
     }
 
     @AfterEach
@@ -112,10 +121,15 @@ class ApplicationQueryTest {
                 accountRepository.findByUsername(username).ifPresent(accountRepository::delete));
     }
 
+    /** 按自动工号前缀(T+01+专业号+2026)清理教师与联动账户,防重跑残留 */
     private void cleanupTeachers() {
+        String prefix = "T01" + csMajor().majorNo() + "2026";
         teacherRepository.findAll().stream()
-                .filter(t -> TEACHER_NO.equals(t.getTeacherNo()))
+                .filter(t -> t.getTeacherNo().startsWith(prefix))
                 .forEach(teacherRepository::delete);
+        accountRepository.findAll().stream()
+                .filter(a -> a.getUsername().startsWith(prefix))
+                .forEach(accountRepository::delete);
     }
 
     @Test
@@ -204,6 +218,51 @@ class ApplicationQueryTest {
                 .andExpect(jsonPath("$.data.page").value(2));
     }
 
+    @Test
+    void myBookings_returnsOwnActiveBookingsForCancelDropdown() throws Exception {
+        // 教师提交 Y 预约并通过 → my-bookings 返回 ACTIVE 占用(占用ID可查询,走查补齐)
+        String yAppId = submit("Y", "{\"venueId\":\"GJ01-302\",\"bookDate\":\"2099-01-10\","
+                + "\"startPeriod\":3,\"endPeriod\":4,\"reason\":\"D13场地预约占用查询用例\"}");
+        review(yAppId, "APPROVE");
+        MvcResult result = mockMvc.perform(get("/api/applications/my-bookings").session(teacherSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].appId").value(yAppId))
+                .andExpect(jsonPath("$.data[0].venueId").value("GJ01-302"))
+                .andExpect(jsonPath("$.data[0].bookDate").value("2099-01-10"))
+                .andExpect(jsonPath("$.data[0].startPeriod").value(3))
+                .andExpect(jsonPath("$.data[0].endPeriod").value(4))
+                .andReturn();
+        // bookingId 随占用行返回(Long 主键按 LA-01 序列化为字符串),前端据此填 C 类撤销
+        String bookingId = com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data[0].bookingId");
+
+        // 学生本人 Y 预约通过 → 教师列表不含学生占用,学生列表恰 1 条(归属隔离)
+        String y2AppId = submitAs(studentSession, "Y", "{\"venueId\":\"GJ01-303\",\"bookDate\":\"2099-01-11\","
+                + "\"startPeriod\":1,\"endPeriod\":2,\"reason\":\"D13学生场地预约\"}");
+        review(y2AppId, "APPROVE");
+        mockMvc.perform(get("/api/applications/my-bookings").session(teacherSession))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.length()").value(1));
+        mockMvc.perform(get("/api/applications/my-bookings").session(studentSession))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].venueId").value("GJ01-303"))
+                .andExpect(jsonPath("$.data[0].appId").value(y2AppId));
+
+        // 用查询到的 bookingId 提交 C 撤销并通过 → 占用置 CANCELLED,下拉即不再可选
+        String cAppId = submit("C", "{\"bookingId\":" + bookingId + "}");
+        review(cAppId, "APPROVE");
+        mockMvc.perform(get("/api/applications/my-bookings").session(teacherSession))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.length()").value(0));
+
+        // 管理员无申请入口:1005(HTTP 403,与 /my 口径一致)
+        mockMvc.perform(get("/api/applications/my-bookings").session(adminSession))
+                .andExpect(status().isForbidden());
+    }
+
     /** 他人(库中不存在账户的教师)申请 */
     private Application otherApplication(String appId) {
         Application application = new Application();
@@ -215,11 +274,16 @@ class ApplicationQueryTest {
     }
 
     private String submit(String type, String payloadJson) throws Exception {
+        return submitAs(teacherSession, type, payloadJson);
+    }
+
+    /** 指定会话提交(学生 Y/C/M 放开口径,2026-12-12 拍板) */
+    private String submitAs(MockHttpSession session, String type, String payloadJson) throws Exception {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("type", type);
         body.set("payload", objectMapper.readTree(payloadJson));
         MvcResult result = mockMvc.perform(post("/api/applications")
-                        .session(teacherSession)
+                        .session(session)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body))
                         .with(csrf().asHeader()))
@@ -230,19 +294,43 @@ class ApplicationQueryTest {
                 result.getResponse().getContentAsString(), "$.data.appId");
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
-        String csCollegeId = collegeApi.listAll().stream()
-                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
-        mockMvc.perform(post("/api/teachers")
+    /** 管理员审核(APPROVE 无需理由) */
+    private void review(String appId, String action) throws Exception {
+        mockMvc.perform(post("/api/applications/" + appId + "/review")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name + "\""
-                                + ",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"action\":\"" + action + "\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
-        usernames.add(teacherNo);
-        return 0;
+    }
+
+    private String createTeacher(String teacherNo, String name) throws Exception {
+        String csCollegeId = collegeApi.listAll().stream()
+                .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
+        MvcResult result = mockMvc.perform(post("/api/teachers")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajor().id() + "\",\"hireDate\":\"2026-01-10\"}")
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于登录与清理
+        String generatedNo = teacherRepository.findById(id).orElseThrow().getTeacherNo();
+        usernames.add(generatedNo);
+        return generatedNo;
+    }
+
+    /** 01 学院首个专业懒加载缓存(工号自动生成归属与清理前缀) */
+    private MajorDto csMajor() {
+        if (csMajor == null) {
+            csMajor = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow();
+        }
+        return csMajor;
     }
 
     private void createAccount(String username, Role role, Long refId) {

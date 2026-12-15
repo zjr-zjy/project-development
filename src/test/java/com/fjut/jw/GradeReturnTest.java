@@ -66,6 +66,12 @@ class GradeReturnTest {
     /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
     private String csCollegeId;
 
+    @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
+
         @Autowired
     private MockMvc mockMvc;
 
@@ -123,8 +129,9 @@ class GradeReturnTest {
         adminSession = login("admin_e13", "Passw0rd");
 
         teacherId = createTeacher("T01973", "返回王老师");
-        teacherSession = login("T01973", "T01973");
-        teacherUser = new CurrentUserDto(-2L, "T01973", "返回王老师", Role.TEACHER, teacherId);
+        String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
+        teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
+        teacherUser = new CurrentUserDto(-2L, generatedNo, "返回王老师", Role.TEACHER, teacherId);
         courseId = createCourse("GE9301", teacherId);
     }
 
@@ -283,23 +290,30 @@ class GradeReturnTest {
     }
 
     private long createTeacher(String teacherNo, String name) throws Exception {
-        teacherNos.add(teacherNo);
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         }
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
+        }
                 MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        usernames.add(teacherNo);
-        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于登录与清理
+        String generatedNo = teacherRepository.findById(id).orElseThrow().getTeacherNo();
+        teacherNos.add(generatedNo);
+        usernames.add(generatedNo);
+        return id;
     }
 
     private long createCourse(String courseNo, long teacherId) throws Exception {

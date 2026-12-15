@@ -88,9 +88,28 @@
               <a-form-item label="用途说明" required><a-textarea v-model:value="y.reason" :rows="2" /></a-form-item>
             </template>
 
-            <!-- C 场地撤销 -->
+            <!-- C 场地撤销:占用记录下拉选择(走查补齐,替代手填 bookingId);接口不可用时回退手输 -->
             <template v-if="form.type === 'C'">
-              <a-form-item label="占用记录ID" required><a-input-number v-model:value="c.bookingId" style="width: 100%" /></a-form-item>
+              <a-form-item label="选择占用记录" required>
+                <a-select
+                  v-model:value="c.bookingId"
+                  :options="bookingOptions"
+                  :loading="bookingsLoading"
+                  show-search
+                  option-filter-prop="label"
+                  placeholder="选择要撤销的场地占用"
+                  style="width: 100%"
+                />
+              </a-form-item>
+              <a-alert
+                v-if="bookingOptions.length === 0 && !bookingsLoading"
+                type="info"
+                show-icon
+                message="暂无占用中的场地记录:仅本人场地预约申请审核通过后才会产生占用,已撤销的占用不再显示。"
+              />
+              <a-form-item v-if="bookingsLoadFailed" label="占用记录ID(查询接口不可用时手输)" required>
+                <a-input-number v-model:value="c.bookingId" style="width: 100%" />
+              </a-form-item>
             </template>
 
             <!-- R 成绩返回 -->
@@ -162,7 +181,7 @@
         <a-descriptions-item v-if="detailRecord.rejectReason" label="驳回原因">{{ detailRecord.rejectReason }}</a-descriptions-item>
         <a-descriptions-item v-if="detailRecord.reviewerId" label="审核人">{{ detailRecord.reviewerId }}({{ formatTime(detailRecord.reviewTime) }})</a-descriptions-item>
         <a-descriptions-item label="申请内容">
-          <pre class="payload-pre">{{ prettyPayload(detailRecord.payload) }}</pre>
+          <span class="payload-text">{{ formatApplicationContent(detailRecord.type, detailRecord.payload) }}</span>
         </a-descriptions-item>
       </a-descriptions>
     </a-modal>
@@ -196,13 +215,14 @@ import { message } from 'ant-design-vue'
 import {
   submitApplication,
   listMyApplications,
+  listMyBookings,
   withdrawApplication,
   uploadAttachment,
   listAttachments,
   attachmentDownloadUrl,
 } from '../../api/application'
 import { useUserStore } from '../../stores/user'
-import { translatePayload } from '../../utils/applicationPayload'
+import { formatApplicationContent } from '../../utils/applicationPayload'
 
 const userStore = useUserStore()
 // 2026-12-12 管理员拍板:学生可发起 Y 场地预约/C 场地撤销/M 个人信息修改(仅联系方式),教师全部六类
@@ -254,10 +274,6 @@ function typeLabel(t) { return TYPE_LABELS[t] || t }
 function statusLabel(s) { return STATUS_LABELS[s] || s }
 function statusColor(s) { return STATUS_COLORS[s] || 'default' }
 function formatTime(v) { return v ? String(v).replace('T', ' ').slice(0, 19) : '-' }
-// 申请内容中文转述(E-16 走查拍板),未知结构回退 JSON
-function prettyPayload(payload) {
-  return translatePayload(payload)
-}
 
 const activeTab = ref('submit')
 const submitting = ref(false)
@@ -294,6 +310,30 @@ watch(() => y.startPeriod, (v) => {
 })
 watch(() => y.endPeriod, (v) => {
   if (v && y.startPeriod && y.startPeriod > v) y.startPeriod = v
+})
+
+// C 类撤销占用下拉(走查补齐):切换到"场地撤销"时加载本人 ACTIVE 占用,替代手填 bookingId
+const bookingsLoading = ref(false)
+const bookingsLoadFailed = ref(false)
+const bookings = ref([])
+const bookingOptions = computed(() => bookings.value.map((b) => ({
+  value: Number(b.bookingId),
+  label: `#${b.bookingId} · ${b.venueId} · ${b.bookDate} · 第${b.startPeriod}-${b.endPeriod}节 · 申请${b.appId}`,
+})))
+async function loadMyBookings() {
+  bookingsLoading.value = true
+  bookingsLoadFailed.value = false
+  try {
+    bookings.value = await listMyBookings()
+  } catch (e) {
+    bookings.value = []
+    bookingsLoadFailed.value = true
+  } finally {
+    bookingsLoading.value = false
+  }
+}
+watch(() => form.type, (v) => {
+  if (v === 'C') loadMyBookings()
 })
 
 function onTypeChange() { /* 切换类型保留各自表单状态 */ }
@@ -430,11 +470,8 @@ onMounted(loadMine)
 </script>
 
 <style scoped>
-.payload-pre {
-  margin: 0;
-  max-height: 260px;
-  overflow: auto;
-  font-size: 12px;
+.payload-text {
+  line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-all;
 }

@@ -46,6 +46,12 @@ class EnrollmentEnrollTest {
     /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
     private String csCollegeId;
 
+    @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
+
         @Autowired
     private MockMvc mockMvc;
 
@@ -305,18 +311,24 @@ class EnrollmentEnrollTest {
         long teacherId = createTeacher("T01907", "选课周老师");
         long courseId = createOpenCourse("CS907", 60, teacherId);
 
-        // 教师越权:403
-        mockMvc.perform(post("/api/teachers")
+        // 教师越权:403(造数同样不传工号,工号自动生成)
+        MvcResult created = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"T01908\",\"name\":\"选课吴老师\",\"gender\":\"女\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"选课吴老师\",\"gender\":\"女\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
-        createdTeacherNos.add("T01908");
-        createdUsernames.add("T01908");
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long createdTeacherId = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                created.getResponse().getContentAsString(), "$.data.id"));
+        String createdTeacherNo = teacherRepository.findById(createdTeacherId).orElseThrow().getTeacherNo();
+        createdTeacherNos.add(createdTeacherNo);
+        createdUsernames.add(createdTeacherNo);
         // 关联账户初始密码为工号后 6 位
-        MockHttpSession teacher = login("T01908", "T01908");
+        MockHttpSession teacher = login(createdTeacherNo,
+                createdTeacherNo.substring(Math.max(0, createdTeacherNo.length() - 6)));
 
         mockMvc.perform(post("/api/enrollments")
                         .session(teacher)
@@ -353,23 +365,30 @@ class EnrollmentEnrollTest {
     }
 
     private long createTeacher(String teacherNo, String name) throws Exception {
-        createdTeacherNos.add(teacherNo);
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         }
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
+        }
                 MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdUsernames.add(teacherNo);
-        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于登录与清理
+        String generatedNo = teacherRepository.findById(id).orElseThrow().getTeacherNo();
+        createdTeacherNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
+        return id;
     }
 
     private long createCourse(String courseNo, int capacity, long teacherId, String status) throws Exception {

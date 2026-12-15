@@ -71,6 +71,10 @@ public enum ErrorCode {
     ENROLL_GRADE_LOCKED(5006, "成绩已录入或已发布,不可退课", HttpStatus.OK),
     ENROLL_RECORD_NOT_FOUND(5007, "选课记录不存在或不属于当前学生", HttpStatus.OK),
     ENROLL_CONFLICT_RETRY(5008, "操作繁忙,请稍后重试", HttpStatus.OK),
+    // 二期验收走查加固(D 维护):学分上限与排课冲突实时拦截
+    ENROLL_CREDIT_LIMIT_EXCEEDED(5010, "超出每学期 20 学分选课上限", HttpStatus.OK),
+    ENROLL_TIME_CONFLICT(5011, "与已选课程上课时间冲突", HttpStatus.OK),
+    ENROLL_VENUE_CONFLICT(5012, "上课教室在该时段已被其他课程占用", HttpStatus.OK),
 
     // 6xxx 成绩(E 维护)
     GRADE_SCORE_OUT_OF_RANGE(6001, "成绩必须在 0~100 之间", HttpStatus.OK),

@@ -46,6 +46,12 @@ class CourseOptionsTeachingTest {
     /** 01 计算机学院(B-12 教师造数归属,CollegeDto.id 为字符串契约) */
     private String csCollegeId;
 
+    @Autowired
+    private com.fjut.jw.student.MajorApi majorApi;
+
+    /** 01 学院首个专业(工号自动生成归属,MajorDto.id 为字符串契约) */
+    private String csMajorId;
+
         @Autowired
     private MockMvc mockMvc;
 
@@ -136,8 +142,10 @@ class CourseOptionsTeachingTest {
         long ownId = createCourse("CS804", "本人课程", ownTeacherId, currentSemester);
         createCourse("CS805", "他人课程", otherTeacherId, currentSemester);
 
-        // 教师联动账户初始密码为工号后 6 位
-        MockHttpSession teacherSession = login("T01801", "T01801");
+        // 教师联动账户初始密码为工号后 6 位(造数不传工号,回读自动生成工号登录)
+        String ownTeacherNo = teacherRepository.findById(ownTeacherId).orElseThrow().getTeacherNo();
+        MockHttpSession teacherSession = login(ownTeacherNo,
+                ownTeacherNo.substring(Math.max(0, ownTeacherNo.length() - 6)));
 
         MvcResult result = mockMvc.perform(get("/api/courses/teaching")
                         .session(teacherSession)
@@ -163,7 +171,10 @@ class CourseOptionsTeachingTest {
         createCourse("CS804", "本学期课程", teacherId, currentSemester);
         createCourse("CS806", "往期课程", teacherId, "2026-2027-2");
 
-        MockHttpSession teacherSession = login("T01801", "T01801");
+        // 教师联动账户初始密码为工号后 6 位(造数不传工号,回读自动生成工号登录)
+        String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
+        MockHttpSession teacherSession = login(teacherNo,
+                teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
         mockMvc.perform(get("/api/courses/teaching")
                         .session(teacherSession)
                         .param("semester", currentSemester)
@@ -192,23 +203,29 @@ class CourseOptionsTeachingTest {
     }
 
     private long createTeacher(String teacherNo, String name) throws Exception {
-        createdTeacherNos.add(teacherNo);
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         }
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
+        }
                 MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdUsernames.add(teacherNo);
-        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于登录与清理
+        String generatedNo = teacherRepository.findById(id).orElseThrow().getTeacherNo();
+        createdTeacherNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
+        return id;
     }
 
     private long createCourse(String courseNo, String name, long teacherId, String semester) throws Exception {
