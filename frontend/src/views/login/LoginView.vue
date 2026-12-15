@@ -45,7 +45,6 @@ async function onFinish() {
       <div class="brand">
         <div class="brand-mark">教</div>
         <h1>学校教务管理系统</h1>
-        <p>学籍 · 教师 · 课程 · 选课 · 成绩</p>
       </div>
       <a-form :model="form" layout="vertical" @finish="onFinish">
         <a-form-item
@@ -129,12 +128,6 @@ async function onFinish() {
 .brand h1 {
   font-size: 22px;
   margin: 0 0 6px;
-}
-
-.brand p {
-  margin: 0;
-  color: #8c8c8c;
-  font-size: 13px;
 }
 
 .tip {
