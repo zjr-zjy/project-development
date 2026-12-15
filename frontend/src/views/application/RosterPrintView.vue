@@ -2,7 +2,7 @@
   <div class="roster-print">
     <div class="print-toolbar no-print">
       <span class="count-label">点名次数：</span>
-      <a-select v-model:value="rollCount" :options="countOptions" style="width: 96px" />
+      <span class="count-fixed">10 次</span>
       <a-button type="primary" @click="print">打印</a-button>
       <a-button @click="back">返回</a-button>
     </div>
@@ -59,9 +59,8 @@ const router = useRouter()
 const roster = ref(null)
 const printDate = ref('')
 
-/** 点名次数可选(2026-12-15 拍板):1~20 次,默认 8 次 */
-const rollCount = ref(8)
-const countOptions = Array.from({ length: 20 }, (_, i) => ({ value: i + 1, label: `${i + 1} 次` }))
+/** 点名次数固定 10 次(2026-12-15 拍板 v3,不再提供次数选择) */
+const rollCount = ref(10)
 
 /** 名单按学号升序;班级列已删除,多个班级在表头信息区合并展示 */
 const sortedStudents = computed(() =>
@@ -99,6 +98,12 @@ onMounted(load)
 
 .count-label {
   color: rgba(0, 0, 0, 0.65);
+}
+
+.count-fixed {
+  min-width: 96px;
+  color: rgba(0, 0, 0, 0.88);
+  font-weight: 600;
 }
 
 .roster-sheet {

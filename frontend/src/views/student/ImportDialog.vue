@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { message } from 'ant-design-vue'
-import { DownloadOutlined, UploadOutlined } from '@ant-design/icons-vue'
+import { DownloadOutlined, PaperClipOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import { importStudents } from '../../api/student'
 import request from '../../utils/request'
 
@@ -88,7 +88,8 @@ async function submit() {
         <template #icon><DownloadOutlined /></template>
         下载导入模板
       </a-button>
-      <a-upload v-model:file-list="fileList" :before-upload="beforeUpload" :max-count="1" accept=".csv,.xlsx">
+      <a-upload v-model:file-list="fileList" :before-upload="beforeUpload" :max-count="1" accept=".csv,.xlsx"
+        :show-upload-list="false">
         <a-button>
           <template #icon><UploadOutlined /></template>
           选择文件
@@ -97,6 +98,10 @@ async function submit() {
       <a-button type="primary" :loading="importing" :disabled="!canSubmit" @click="submit">
         开始导入
       </a-button>
+    </div>
+    <div v-if="fileList.length" class="selected-file">
+      <PaperClipOutlined class="file-icon" />
+      <span class="file-name">已选文件：{{ fileList[0].name }}</span>
     </div>
 
     <template v-if="errorMessage">
@@ -128,5 +133,26 @@ async function submit() {
   gap: 12px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+.selected-file {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #f6f8fa;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+
+.selected-file .file-icon {
+  color: #8a8f99;
+}
+
+.selected-file .file-name {
+  color: #4b5563;
+  font-size: 13px;
+  word-break: break-all;
 }
 </style>
