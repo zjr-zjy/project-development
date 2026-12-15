@@ -104,7 +104,7 @@ class CourseOptionsTeachingTest {
 
     @Test
     void options_defaultCurrentSemester() throws Exception {
-        long teacherId = createTeacher("T01801", "选项张老师");
+        long teacherId = createTeacher("选项张老师");
         long currentId = createCourse("CS801", "当前学期课程", teacherId, currentSemester);
         createCourse("CS802", "其他学期课程", teacherId, "2026-2027-2");
 
@@ -121,7 +121,7 @@ class CourseOptionsTeachingTest {
 
     @Test
     void options_byExplicitSemester() throws Exception {
-        long teacherId = createTeacher("T01802", "选项李老师");
+        long teacherId = createTeacher("选项李老师");
         createCourse("CS803", "下学期课程", teacherId, "2026-2027-2");
 
         mockMvc.perform(get("/api/courses/options")
@@ -137,8 +137,8 @@ class CourseOptionsTeachingTest {
 
     @Test
     void teaching_onlyOwnCourses() throws Exception {
-        long ownTeacherId = createTeacher("T01801", "任教张老师");
-        long otherTeacherId = createTeacher("T01802", "任教李老师");
+        long ownTeacherId = createTeacher("任教张老师");
+        long otherTeacherId = createTeacher("任教李老师");
         long ownId = createCourse("CS804", "本人课程", ownTeacherId, currentSemester);
         createCourse("CS805", "他人课程", otherTeacherId, currentSemester);
 
@@ -167,7 +167,7 @@ class CourseOptionsTeachingTest {
 
     @Test
     void teaching_semesterFilter() throws Exception {
-        long teacherId = createTeacher("T01801", "任教王老师");
+        long teacherId = createTeacher("任教王老师");
         createCourse("CS804", "本学期课程", teacherId, currentSemester);
         createCourse("CS806", "往期课程", teacherId, "2026-2027-2");
 
@@ -202,7 +202,7 @@ class CourseOptionsTeachingTest {
                 .andExpect(jsonPath("$.code").value(1004));
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();

@@ -58,9 +58,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class AttachmentRosterTest {
 
-    private static final String TEACHER_NO = "T01192";
-    private static final String OTHER_TEACHER_NO = "T01193";
-
     @Autowired
     private MockMvc mockMvc;
 
@@ -125,8 +122,8 @@ class AttachmentRosterTest {
         adminSession = login("admin_d12", "Passw0rd");
         studentSession = login("student_d12", "Passw0rd");
 
-        teacherId = createTeacher(TEACHER_NO, "D12附件教师");
-        otherTeacherId = createTeacher(OTHER_TEACHER_NO, "D12他人教师");
+        teacherId = createTeacher("D12附件教师");
+        otherTeacherId = createTeacher("D12他人教师");
         String teacherNo = teacherNoOf(teacherId);
         String otherTeacherNo = teacherNoOf(otherTeacherId);
         // 关联账户初始密码为工号后 6 位
@@ -350,7 +347,7 @@ class AttachmentRosterTest {
         return fileId.longValue();
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         String csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         MvcResult result = mockMvc.perform(post("/api/teachers")

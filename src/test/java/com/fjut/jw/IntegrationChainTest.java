@@ -107,6 +107,8 @@ class IntegrationChainTest {
     private final List<String> usernames = new ArrayList<>();
 
     private MockHttpSession adminSession;
+    /** createAndLoginStudent 最近一次自动生成的学号(教师名单断言使用) */
+    private String studentNo;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -144,10 +146,10 @@ class IntegrationChainTest {
 
     @Test
     void fullChain_enroll_init_entry_publish_query_dropLocked() throws Exception {
-        long teacherId = createTeacher("T01951", "链路王老师");
+        long teacherId = createTeacher("链路王老师");
         String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         long courseId = createOpenCourse("LE9001", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248950001", "链路甲");
+        MockHttpSession student = createAndLoginStudent("链路甲");
 
         // (1) 学生选课:真实选课事务,扣减名额并同事务写事件行
         MvcResult enrollResult = mockMvc.perform(post("/api/enrollments")
@@ -171,7 +173,7 @@ class IntegrationChainTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].enrollmentId").value(String.valueOf(enrollmentId)))
-                .andExpect(jsonPath("$.data.items[0].studentNo").value("3248950001"))
+                .andExpect(jsonPath("$.data.items[0].studentNo").value(studentNo))
                 .andExpect(jsonPath("$.data.items[0].status").value("待录入"))
                 .andExpect(jsonPath("$.data.items[0].published").value(false))
                 .andReturn();
@@ -265,10 +267,10 @@ class IntegrationChainTest {
 
     @Test
     void drop_allowedWhilePendingEntry_thenReenrollReusesRow() throws Exception {
-        long teacherId = createTeacher("T01952", "链路李老师");
+        long teacherId = createTeacher("链路李老师");
         String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         long courseId = createOpenCourse("LE9002", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248950002", "链路乙");
+        MockHttpSession student = createAndLoginStudent("链路乙");
 
         // 选课 → 待录入成绩已初始化
         MvcResult enrollResult = mockMvc.perform(post("/api/enrollments")
@@ -339,7 +341,7 @@ class IntegrationChainTest {
         usernames.add(username);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -390,23 +392,28 @@ class IntegrationChainTest {
         return id;
     }
 
-    private MockHttpSession createAndLoginStudent(String studentNo, String name) throws Exception {
-        studentNos.add(studentNo);
+    private MockHttpSession createAndLoginStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        studentIds.add(Long.parseLong(JsonPath.read(
-                result.getResponse().getContentAsString(), "$.data.id")));
-        usernames.add(studentNo);
+        long id = Long.parseLong(JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        studentIds.add(id);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        studentNos.add(generatedNo);
+        usernames.add(generatedNo);
+        studentNo = generatedNo;
         // 关联账户初始密码为学号后 6 位
-        return login(studentNo, studentNo.substring(studentNo.length() - 6));
+        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
     }
 
     private MockHttpSession login(String username, String password) throws Exception {

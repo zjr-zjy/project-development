@@ -175,9 +175,11 @@ class CourseCapacityTest {
         // 不依赖 D-04 退课接口:两人选课后,测试层把其中一条记录置为"已退"(D-04 交付后的终态),
         // 验证端口只统计"已选";同一学生同一课程唯一约束不允许另插一条已退记录。
         long courseId = createOpenCourseWithEnrollments("CS903", 10, 2);
+        // 第二个造数学生的生成学号(createdStudentNos 末位),替代旧固定学号定位账户 refId
+        String secondStudentNo = createdStudentNos.get(createdStudentNos.size() - 1);
         Enrollment dropped = enrollmentRepository.findAll().stream()
                 .filter(e -> e.getCourseId().equals(courseId))
-                .filter(e -> e.getStudentId().equals(refIdOf("S2026902")))
+                .filter(e -> e.getStudentId().equals(refIdOf(secondStudentNo)))
                 .findFirst()
                 .orElseThrow();
         dropped.setStatus("已退");
@@ -195,7 +197,7 @@ class CourseCapacityTest {
 
     @Test
     void recount_zeroWhenNoEnrollment() throws Exception {
-        long teacherId = createTeacher("T01902");
+        long teacherId = createTeacher();
         long courseId = createCourse("CS903", 30, teacherId, "开放选课");
 
         mockMvc.perform(post("/api/courses/" + courseId + "/recount")
@@ -209,7 +211,7 @@ class CourseCapacityTest {
 
     @Test
     void recount_teacherForbidden() throws Exception {
-        long teacherId = createTeacher("T01901");
+        long teacherId = createTeacher();
         // 不传工号由后端自动生成,回读生成工号登录;关联账户初始密码为工号后 6 位
         String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         MockHttpSession teacherSession = login(teacherNo,
@@ -222,13 +224,12 @@ class CourseCapacityTest {
     }
 
     private long createOpenCourseWithEnrollments(String courseNo, int capacity, int enrollCount) throws Exception {
-        long teacherId = createTeacher("T01901");
+        long teacherId = createTeacher();
         long courseId = createCourse(courseNo, capacity, teacherId, "开放选课");
         for (int i = 1; i <= enrollCount; i++) {
-            String studentNo = "S20269" + String.format("%02d", i);
-            createStudent(studentNo);
+            String generatedNo = createStudent("容量学生" + String.format("%02d", i));
             // 学生联动账户初始密码为学号后 6 位
-            MockHttpSession studentSession = login(studentNo, studentNo.substring(studentNo.length() - 6));
+            MockHttpSession studentSession = login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
             mockMvc.perform(post("/api/enrollments")
                             .session(studentSession)
                             .contentType(MediaType.APPLICATION_JSON)
@@ -244,7 +245,7 @@ class CourseCapacityTest {
         return accountRepository.findByUsername(username).orElseThrow().getRefId();
     }
 
-    private long createTeacher(String teacherNo) throws Exception {
+    private long createTeacher() throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -255,7 +256,7 @@ class CourseCapacityTest {
                 MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"容量张老师" + teacherNo.substring(teacherNo.length() - 2)
+                        .content("{\"name\":\"容量张老师"
                                 + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
                                 + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\","
                                 + "\"department\":\"网络工程系\"}")
@@ -298,24 +299,26 @@ class CourseCapacityTest {
         return id;
     }
 
-    private long createStudent(String studentNo) throws Exception {
+    private String createStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"容量学生"
-                                + studentNo.substring(studentNo.length() - 2) + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
-                                + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
-                                + "\"enrollDate\":\"2024-09-01\"}")
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdStudentNos.add(studentNo);
-        createdUsernames.add(studentNo);
         long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
         createdStudentIds.add(id);
-        return id;
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        createdStudentNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
+        return generatedNo;
     }
 
     private String updateBody(String name, int capacity, long teacherId) {

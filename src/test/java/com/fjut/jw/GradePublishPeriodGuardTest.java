@@ -80,7 +80,7 @@ class GradePublishPeriodGuardTest {
         usernames.clear();
         createAccount("admin_e05g", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e05g", "Passw0rd");
-        long teacherId = createTeacher("T01943", "守护赵老师");
+        long teacherId = createTeacher("守护赵老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
         courseId = createCourse("GE9103", teacherId);
@@ -116,7 +116,7 @@ class GradePublishPeriodGuardTest {
         usernames.add(username);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();

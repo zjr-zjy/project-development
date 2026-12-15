@@ -82,14 +82,17 @@ class StudentAssociationTest {
     @Autowired
     private MajorBackfillService backfillService;
 
-    /** 本测试固定使用的学号(含直接插入的回填存量行),前后清理,避免共享库残留影响重跑 */
+    /** 本测试固定使用的学号(显式学号契约用例与直插行,前后清理,避免共享库残留影响重跑);
+     *  直插行采用新格式 S+01+0103+2099+流水(流水 906~909 为本类专用,避免跨类冲突) */
     private static final String[] FIXED_STUDENT_NOS = {
-            "202401039001", "202401039002", "202402019901", "202401039903",
-            "B10BF2024001", "B10BF2024002", "B10CHK2024001"
+            "202401039002", "202401039903",
+            "S0101032099906", "S0101032099907", "S0101032099908", "S0101032099909"
     };
     private static final String FIXED_TEACHER_NO = "T018881";
 
     private final List<String> createdUsernames = new ArrayList<>();
+    /** API 造数自动生成的学号(前后清理) */
+    private final List<String> createdStudentNos = new ArrayList<>();
 
     private MockHttpSession adminSession;
 
@@ -122,6 +125,14 @@ class StudentAssociationTest {
                         studentRepository.delete(s);
                     });
         }
+        createdStudentNos.forEach(no -> studentRepository.findAll().stream()
+                .filter(s -> s.getStudentNo().equals(no))
+                .forEach(s -> {
+                    accountRepository.findByRoleAndRefId(Role.STUDENT, s.getId())
+                            .ifPresent(accountRepository::delete);
+                    studentRepository.delete(s);
+                }));
+        createdStudentNos.clear();
         teacherRepository.findAll().stream()
                 .filter(t -> t.getTeacherNo().equals(FIXED_TEACHER_NO))
                 .forEach(teacherRepository::delete);
@@ -150,27 +161,31 @@ class StudentAssociationTest {
         // 延毕状态字典已放开(行为验证,规避 information_schema 编码差异):延毕行可直接写入,非法状态被 CHECK 约束拒绝
         jdbcTemplate.update("INSERT INTO student (student_no, name, gender, class_name, major, grade_year, status, enroll_date) "
                         + "VALUES (?,?,?,?,?,?,?,?)",
-                "B10CHK2024001", "字典甲", "男", "测试班", "网络工程", 2024, "延毕", "2024-09-01");
+                "S0101032099906", "字典甲", "男", "测试班", "网络工程", 2024, "延毕", "2024-09-01");
         org.junit.jupiter.api.Assertions.assertThrows(Exception.class, () ->
                 jdbcTemplate.update("INSERT INTO student (student_no, name, gender, class_name, major, grade_year, status, enroll_date) "
                                 + "VALUES (?,?,?,?,?,?,?,?)",
-                        "B10CHK2024002", "字典乙", "男", "测试班", "网络工程", 2024, "不存在状态", "2024-09-01"));
+                        "S0101032099907", "字典乙", "男", "测试班", "网络工程", 2024, "不存在状态", "2024-09-01"));
     }
 
     @Test
     void createStudent_withCollegeAndMajorNo_setsAssociation() throws Exception {
-        mockMvc.perform(post("/api/students").session(adminSession)
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),关联按编号落库契约不变
+        MvcResult result = mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
-                        .content("{\"studentNo\":\"202401039001\",\"name\":\"关联甲\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
+                        .content("{\"studentNo\":\"\",\"name\":\"关联甲\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                                 + "\"className\":\"网工2401\",\"major\":\"网络工程\",\"gradeYear\":2024,"
                                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\","
                                 + "\"collegeNo\":\"01\",\"majorNo\":\"0103\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        createdStudentNos.add(studentRepository.findById(id).orElseThrow().getStudentNo());
         College college = collegeRepository.findByCollegeNo("01").orElseThrow();
         Major major = majorRepository.findByMajorNo("0103").orElseThrow();
-        Student student = studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401039001")).findFirst().orElseThrow();
+        Student student = studentRepository.findById(id).orElseThrow();
         assertThat(student.getCollegeId()).isEqualTo(college.getId());
         assertThat(student.getMajorId()).isEqualTo(major.getId());
         // 专业文本与主数据保持一致
@@ -252,26 +267,26 @@ class StudentAssociationTest {
         // 模拟存量数据:一条专业文本可精确匹配主数据,一条不可匹配
         jdbcTemplate.update("INSERT INTO student (student_no, name, gender, class_name, major, grade_year, status, enroll_date) "
                         + "VALUES (?,?,?,?,?,?,?,?)",
-                "B10BF2024001", "回填甲", "男", "网工2401", "网络工程", 2024, "在读", "2024-09-01");
+                "S0101032099908", "回填甲", "男", "网工2401", "网络工程", 2024, "在读", "2024-09-01");
         jdbcTemplate.update("INSERT INTO student (student_no, name, gender, class_name, major, grade_year, status, enroll_date) "
                         + "VALUES (?,?,?,?,?,?,?,?)",
-                "B10BF2024002", "回填乙", "男", "网工2401", "不存在的专业", 2024, "在读", "2024-09-01");
+                "S0101032099909", "回填乙", "男", "网工2401", "不存在的专业", 2024, "在读", "2024-09-01");
 
         MajorBackfillService.BackfillReport report = backfillService.backfillExisting();
 
         assertThat(report.totalCandidates()).isEqualTo(2);
         assertThat(report.matched()).isEqualTo(1);
         assertThat(report.failures()).hasSize(1);
-        assertThat(report.failures().get(0).studentNo()).isEqualTo("B10BF2024002");
+        assertThat(report.failures().get(0).studentNo()).isEqualTo("S0101032099909");
         assertThat(report.failures().get(0).majorText()).isEqualTo("不存在的专业");
 
         Major major = majorRepository.findByMajorNo("0103").orElseThrow();
         Student matched = studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("B10BF2024001")).findFirst().orElseThrow();
+                .filter(s -> s.getStudentNo().equals("S0101032099908")).findFirst().orElseThrow();
         assertThat(matched.getMajorId()).isEqualTo(major.getId());
         assertThat(matched.getCollegeId()).isEqualTo(major.getCollegeId());
         Student failed = studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("B10BF2024002")).findFirst().orElseThrow();
+                .filter(s -> s.getStudentNo().equals("S0101032099909")).findFirst().orElseThrow();
         assertThat(failed.getMajorId()).isNull();
         assertThat(failed.getCollegeId()).isNull();
 
@@ -302,24 +317,24 @@ class StudentAssociationTest {
 
     @Test
     void studentApi_listStudents_byClassMajorGrade() throws Exception {
-        createStudentViaApi("202401039001", "名册甲", "网工2401", "网络工程", "01", "0103");
-        createStudentViaApi("202401039002", "名册乙", "网工2401", "网络工程", null, null);
-        createStudentViaApi("202402019901", "名册丙", "经济2401", "经济学", "02", "0201");
+        String noJia = createStudentViaApi("名册甲", "网工2401", "网络工程", "01", "0103");
+        String noYi = createStudentViaApi("名册乙", "网工2401", "网络工程", "01", "0103");
+        String noBing = createStudentViaApi("名册丙", "经济2401", "经济学", "02", "0201");
 
-        // 按班级:在读两名,按学号升序(className 测试造数与 B-11 种子格式不同,精确匹配不受影响)
+        // 按班级:在读两名,按学号升序(自动生成流水递增,创建序即升序)
         var byClass = studentApi.listStudents("网工2401", null, null);
         assertThat(byClass).extracting("studentNo")
-                .containsExactly("202401039001", "202401039002");
+                .containsExactly(noJia, noYi);
         // 按专业号:仅落了关联的学生(共享库含 B-11 种子,0103 专业下规模较大,断言包含测试数据即可)
         var byMajor = studentApi.listStudents(null, "0103", null);
         assertThat(byClass.size()).isEqualTo(2);
-        assertThat(byMajor).extracting("studentNo").contains("202401039001");
-        var enrolled = byMajor.stream().filter(s -> s.studentNo().equals("202401039001")).findFirst().orElseThrow();
+        assertThat(byMajor).extracting("studentNo").contains(noJia);
+        var enrolled = byMajor.stream().filter(s -> s.studentNo().equals(noJia)).findFirst().orElseThrow();
         assertThat(enrolled.id()).isEqualTo(byClass.get(0).id());
         // 按年级(共享库 2024 级含种子数据,断言包含测试造的 3 名学生)
         var byGrade = studentApi.listStudents(null, null, 2024);
         assertThat(byGrade).extracting("studentNo")
-                .contains("202401039001", "202401039002", "202402019901");
+                .contains(noJia, noYi, noBing);
         // 全空条件拒绝
         org.junit.jupiter.api.Assertions.assertThrows(Exception.class,
                 () -> studentApi.listStudents(null, null, null));
@@ -328,7 +343,7 @@ class StudentAssociationTest {
                 () -> studentApi.listStudents(null, "9999", null));
         // 休学后不再出现在在校名册(仅在读/延毕)
         Student second = studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401039002")).findFirst().orElseThrow();
+                .filter(s -> s.getStudentNo().equals(noYi)).findFirst().orElseThrow();
         mockMvc.perform(patch("/api/students/" + second.getId() + "/status").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
                         .content("{\"status\":\"休学\",\"reason\":\"名册测试\"}"))
@@ -339,9 +354,9 @@ class StudentAssociationTest {
 
     @Test
     void statusChange_yanbiTransitions_allowed() throws Exception {
-        createStudentViaApi("202401039903", "延毕甲", "网工2401", "网络工程", "01", "0103");
+        String no = createStudentViaApi("延毕甲", "网工2401", "网络工程", "01", "0103");
         long id = studentRepository.findAll().stream()
-                .filter(s -> s.getStudentNo().equals("202401039903")).findFirst().orElseThrow().getId();
+                .filter(s -> s.getStudentNo().equals(no)).findFirst().orElseThrow().getId();
         // 在读→延毕
         mockMvc.perform(patch("/api/students/" + id + "/status").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON).with(csrf().asHeader())
@@ -360,19 +375,26 @@ class StudentAssociationTest {
 
     // ---------- 辅助 ----------
 
-    private void createStudentViaApi(String studentNo, String name, String className,
-                                     String major, String collegeNo, String majorNo) throws Exception {
-        String body = "{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
+    /** API 造数:不传学号由后端自动生成,回读生成学号供断言与清理 */
+    private String createStudentViaApi(String name, String className,
+                                       String major, String collegeNo, String majorNo) throws Exception {
+        String body = "{\"studentNo\":\"\",\"name\":\"" + name + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\","
                 + "\"className\":\"" + className + "\",\"major\":\"" + major + "\",\"gradeYear\":2024,"
                 + "\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
                 + (collegeNo != null ? ",\"collegeNo\":\"" + collegeNo + "\",\"majorNo\":\"" + majorNo + "\"" : "")
                 + "}";
-        mockMvc.perform(post("/api/students").session(adminSession)
+        MvcResult result = mockMvc.perform(post("/api/students").session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        createdStudentNos.add(generatedNo);
+        return generatedNo;
     }
 
     private void createAccount(String username, Role role, long refId) {

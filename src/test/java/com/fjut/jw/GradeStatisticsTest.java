@@ -100,6 +100,13 @@ class GradeStatisticsTest {
     private long teacherId;
     private long courseId1;
     private long courseId2;
+    /** 自动生成的学号(CSV 导出断言使用) */
+    private String s1No;
+    private String s2No;
+    private String s3No;
+    private String s5No;
+    private String s4No;
+    private String s6No;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -115,20 +122,27 @@ class GradeStatisticsTest {
         createAccount("admin_e09", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e09", "Passw0rd");
 
-        teacherId = createTeacher("T01971", "统计周老师");
+        teacherId = createTeacher("统计周老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
         courseId1 = createCourse("GS9101", teacherId, "2026-2027-1");
         courseId2 = createCourse("GS9102", teacherId, "2027-2028-1");
 
         // 造数:course1 名单 5 人 — 92/55/73 有分数(后两者 published),1 缺考,1 缓考
-        long s1 = createStudent("3248970001", "统计甲");
-        long s2 = createStudent("3248970002", "统计乙");
-        long s3 = createStudent("3248970003", "统计丙");
-        long s4 = createStudent("3248970004", "统计丁");
-        long s5 = createStudent("3248970005", "统计戊");
+        long s1 = createStudent("统计甲");
+        long s2 = createStudent("统计乙");
+        long s3 = createStudent("统计丙");
+        long s4 = createStudent("统计丁");
+        long s5 = createStudent("统计戊");
         // 名单外学生(选课已失效/未选):其成绩不得进入任何统计与导出
-        long s6 = createStudent("3248970007", "统计庚");
+        long s6 = createStudent("统计庚");
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号供导出断言
+        s1No = studentRepository.findById(s1).orElseThrow().getStudentNo();
+        s2No = studentRepository.findById(s2).orElseThrow().getStudentNo();
+        s3No = studentRepository.findById(s3).orElseThrow().getStudentNo();
+        s5No = studentRepository.findById(s5).orElseThrow().getStudentNo();
+        s4No = studentRepository.findById(s4).orElseThrow().getStudentNo();
+        s6No = studentRepository.findById(s6).orElseThrow().getStudentNo();
         insertGrade(910061L, s1, courseId1, new BigDecimal("92"), new BigDecimal("4.00"), "已录入", true);
         insertGrade(910062L, s2, courseId1, new BigDecimal("55"), new BigDecimal("0.00"), "已录入", true);
         insertGrade(910063L, s3, courseId1, new BigDecimal("73"), new BigDecimal("2.30"), "已录入", false);
@@ -140,13 +154,13 @@ class GradeStatisticsTest {
         insertGrade(910067L, s6, courseId1, new BigDecimal("10"), new BigDecimal("0.00"), "已录入", false);
 
         when(enrollmentApi.listActiveStudents(eq(courseId1))).thenReturn(List.of(
-                new EnrollmentStudentDto(910061L, s1, "3248970001", "统计甲", "网工2401"),
-                new EnrollmentStudentDto(910062L, s2, "3248970002", "统计乙", "网工2401"),
-                new EnrollmentStudentDto(910063L, s3, "3248970003", "统计丙", "网工2401"),
-                new EnrollmentStudentDto(910064L, s4, "3248970004", "统计丁", "网工2401"),
-                new EnrollmentStudentDto(910065L, s5, "3248970005", "统计戊", "网工2401")));
+                new EnrollmentStudentDto(910061L, s1, s1No, "统计甲", "网工2401"),
+                new EnrollmentStudentDto(910062L, s2, s2No, "统计乙", "网工2401"),
+                new EnrollmentStudentDto(910063L, s3, s3No, "统计丙", "网工2401"),
+                new EnrollmentStudentDto(910064L, s4, s4No, "统计丁", "网工2401"),
+                new EnrollmentStudentDto(910065L, s5, s5No, "统计戊", "网工2401")));
         when(enrollmentApi.listActiveStudents(eq(courseId2))).thenReturn(List.of(
-                new EnrollmentStudentDto(910066L, s1, "3248970001", "统计甲", "网工2401")));
+                new EnrollmentStudentDto(910066L, s1, s1No, "统计甲", "网工2401")));
         // 选课有效性:名单内的(学生,课程)对为 true;名单外(s6,course1)不桩 → 默认 false
         when(enrollmentApi.isActive(eq(s1), eq(courseId1))).thenReturn(true);
         when(enrollmentApi.isActive(eq(s2), eq(courseId1))).thenReturn(true);
@@ -200,15 +214,16 @@ class GradeStatisticsTest {
 
     @Test
     void courseStatistics_teacherOwnershipGuard() throws Exception {
-        long otherTeacherId = createTeacher("T01972", "统计吴老师");
+        long otherTeacherId = createTeacher("统计吴老师");
         String otherNo = teacherRepository.findById(otherTeacherId).orElseThrow().getTeacherNo();
         MockHttpSession otherTeacher = login(otherNo, otherNo.substring(Math.max(0, otherNo.length() - 6)));
 
         mockMvc.perform(get("/api/grades/statistics/course/" + courseId1).session(otherTeacher))
                 .andExpect(status().isForbidden());
 
-        createStudent("3248970006", "统计己");
-        MockHttpSession student = login("3248970006", "970006");
+        long s7 = createStudent("统计己");
+        String s7No = studentRepository.findById(s7).orElseThrow().getStudentNo();
+        MockHttpSession student = login(s7No, s7No.substring(s7No.length() - 6));
         mockMvc.perform(get("/api/grades/statistics/course/" + courseId1).session(student))
                 .andExpect(status().isForbidden());
 
@@ -243,7 +258,7 @@ class GradeStatisticsTest {
                 .andExpect(jsonPath("$.data.passRate").value(1.0));
 
         // 其他教师:仅限本人课程(无课程在该班级学期内) → 学生数 0
-        long otherTeacherId = createTeacher("T01973", "统计郑老师");
+        long otherTeacherId = createTeacher("统计郑老师");
         String otherNo = teacherRepository.findById(otherTeacherId).orElseThrow().getTeacherNo();
         MockHttpSession otherTeacher = login(otherNo, otherNo.substring(Math.max(0, otherNo.length() - 6)));
         mockMvc.perform(get("/api/grades/statistics/class")
@@ -293,10 +308,10 @@ class GradeStatisticsTest {
         String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(body).startsWith("\uFEFF");
         assertThat(body).contains("学号,姓名,班级,成绩,绩点,状态");
-        assertThat(body).contains("3248970001,统计甲,网工2401,92.00,4.00,已录入");
-        assertThat(body).contains("3248970004,统计丁,网工2401,,,缺考");
+        assertThat(body).contains(s1No + ",统计甲,网工2401,92.00,4.00,已录入");
+        assertThat(body).contains(s4No + ",统计丁,网工2401,,,缺考");
         // 名单外学生的成绩不导出
-        assertThat(body).doesNotContain("3248970007");
+        assertThat(body).doesNotContain(s6No);
 
         Long auditRows = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM audit_log WHERE action = 'GRADE_EXPORT'", Long.class);
@@ -338,7 +353,7 @@ class GradeStatisticsTest {
         usernames.add(username);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -382,13 +397,14 @@ class GradeStatisticsTest {
         return id;
     }
 
-    private long createStudent(String studentNo, String name) throws Exception {
+    private long createStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -396,7 +412,9 @@ class GradeStatisticsTest {
         long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
         studentIds.add(id);
-        usernames.add(studentNo);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        usernames.add(generatedNo);
         return id;
     }
 

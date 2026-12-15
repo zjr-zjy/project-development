@@ -53,8 +53,6 @@ class CourseExtensionTest {
     /** 本测试类固定课程编号(含唯一键探测编号),重跑前先清理残留,保证幂等 */
     private static final List<String> FIXED_COURSE_NOS =
             List.of("CS210", "CS211", "CS212", "CS213", "CS214", "CS215", "K99X999");
-    /** 01 学院空闲段(B-12 工号规则 T+学院位+流水,种子段为 T01001~T01080) */
-    private static final String FIXED_TEACHER_NO = "T01105";
 
     @Autowired
     private MockMvc mockMvc;
@@ -99,7 +97,7 @@ class CourseExtensionTest {
         major0201Id = Long.parseLong(major("0201").id());
         createAccount("admin_c10", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_c10", "Passw0rd");
-        teacherId = createTeacher(FIXED_TEACHER_NO, "教学班陈老师");
+        teacherId = createTeacher("教学班陈老师");
     }
 
     @AfterEach
@@ -299,7 +297,7 @@ class CourseExtensionTest {
                 + ",\"majorId\":" + (majorId == null ? "null" : majorId) + "}";
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)

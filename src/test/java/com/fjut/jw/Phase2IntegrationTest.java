@@ -51,7 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ④Y 场地预约写占用账本→同槽二次预约副作用冲突 7005 回滚→C 撤销置 CANCELLED(仅原申请人可撤);
  * ⑤调课副作用三层冲突 4008 →审核整体回滚 7005、申请保持待审核、排课行不变(无悬空态防护);
  * ⑥R 成绩返回通过后 published_at 清空、学生查询即时不可见。
- * 隔离段:学期 2099-2096-x / 学号 2099300xx / 教师工号自动生成(按清理列表回收) / 课程 LE6xx / 用户名 le6_*,幂等可重跑。
+ * 隔离段:学期 2099-2096-x / 学号 S0101032099901(新格式直插段,流水为本类专用) / 教师工号自动生成(按清理列表回收) / 课程 LE6xx / 用户名 le6_*,幂等可重跑。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -67,9 +67,8 @@ class Phase2IntegrationTest {
     }
 
     private static final String SEMESTER = "2099-2096-1";
-    private static final String STU_A_NO = "209930001";
-    private static final String TEACHER_A = "T01131";
-    private static final String TEACHER_B = "T01132";
+    /** 直插学生学号:新格式 S+学院01+专业0103+入学年份2099+流水901(流水为本类专用,避免跨类冲突) */
+    private static final String STU_A_NO = "S0101032099901";
     private static final String COURSE_A_NO = "LE601";
     private static final String COURSE_B_NO = "LE602";
     private static final String MAJOR_NO = "0101";
@@ -139,8 +138,8 @@ class Phase2IntegrationTest {
                 .filter(c -> "01".equals(c.collegeNo()))
                 .findFirst().orElseThrow().id());
         csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
-        teacherAId = createTeacher(TEACHER_A, "集成王老师");
-        teacherBId = createTeacher(TEACHER_B, "集成李老师");
+        teacherAId = createTeacher("集成王老师");
+        teacherBId = createTeacher("集成李老师");
         studentAId = createStudent();
         String teacherANo = teacherRepository.findById(teacherAId).orElseThrow().getTeacherNo();
         String teacherBNo = teacherRepository.findById(teacherBId).orElseThrow().getTeacherNo();
@@ -396,7 +395,7 @@ class Phase2IntegrationTest {
         semesterRepository.save(semester);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)

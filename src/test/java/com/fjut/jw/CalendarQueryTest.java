@@ -48,8 +48,8 @@ class CalendarQueryTest {
 
     private static final String SEMESTER = "2099-2098-1";
     private static final String CLASS_NAME = "软件工程2301";
-    private static final String STU_A_NO = "209910011";
-    private static final String TEACHER_A = "T01131";
+    /** 直插学生学号:新格式 S+学院01+专业0103+入学年份2099+流水903(流水为本类专用,避免跨类冲突) */
+    private static final String STU_A_NO = "S0101032099903";
 
     @Autowired
     private MockMvc mockMvc;
@@ -128,7 +128,7 @@ class CalendarQueryTest {
                 .findFirst()
                 .orElseThrow()
                 .id());
-        teacherAId = createTeacher(TEACHER_A, "日历陈老师");
+        teacherAId = createTeacher("日历陈老师");
         // 不传工号由后端自动生成,回读生成工号用于登录与管理员代查
         teacherANo = teacherRepository.findById(teacherAId).orElseThrow().getTeacherNo();
         courseAId = createCourse("CS331", "日历课程A", teacherAId);
@@ -331,7 +331,7 @@ class CalendarQueryTest {
                 result.getResponse().getContentAsString(), "$.data.id");
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)

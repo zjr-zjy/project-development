@@ -36,8 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ApplicationWithdrawTest {
 
-    private static final String TEACHER_NO = "T01401";
-    private static final String OTHER_TEACHER_NO = "T01402";
+    private static final String TEACHER_NO = "T01012099001";
+    private static final String OTHER_TEACHER_NO = "T01012099002";
     private static final String STUDENT_NO = "202501401001";
     private static final String ADMIN_NO = "admin_wd";
     private static final String PASSWORD = "Passw0rd";

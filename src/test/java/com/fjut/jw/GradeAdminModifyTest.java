@@ -112,7 +112,7 @@ class GradeAdminModifyTest {
         adminUserId = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 loginUserInfo("admin_e07", "Passw0rd"), "$.data.userId"));
 
-        teacherId = createTeacher("T01961", "修改孙老师");
+        teacherId = createTeacher("修改孙老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
         courseId = createCourse("GM9101", teacherId, "2026-2027-1");
@@ -297,9 +297,9 @@ class GradeAdminModifyTest {
                         .with(csrf().asHeader()))
                 .andExpect(status().isForbidden());
 
-        // 学生建档后登录:403
-        createStudent("3248960001", "修改学生甲");
-        MockHttpSession student = login("3248960001", "960001");
+        // 学生建档后登录:403(学号自动生成,初始密码为学号后 6 位)
+        String studentNo = createStudent("修改学生甲");
+        MockHttpSession student = login(studentNo, studentNo.substring(studentNo.length() - 6));
         mockMvc.perform(patch("/api/grades/" + grade.getId() + "/admin-modify")
                         .session(student)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -362,7 +362,7 @@ class GradeAdminModifyTest {
         usernames.add(username);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -406,13 +406,14 @@ class GradeAdminModifyTest {
         return id;
     }
 
-    private long createStudent(String studentNo, String name) throws Exception {
+    private String createStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -420,8 +421,10 @@ class GradeAdminModifyTest {
         long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
         studentIds.add(id);
-        usernames.add(studentNo);
-        return id;
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        usernames.add(generatedNo);
+        return generatedNo;
     }
 
     private MockHttpSession login(String username, String password) throws Exception {

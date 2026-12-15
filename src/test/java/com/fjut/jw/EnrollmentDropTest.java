@@ -131,9 +131,9 @@ class EnrollmentDropTest {
 
     @Test
     void drop_success_releasesSeatAndKeepsRecord() throws Exception {
-        long teacherId = createTeacher("T01921", "退课王老师");
+        long teacherId = createTeacher("退课王老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248929201", "退课甲");
+        MockHttpSession student = createAndLoginStudent("退课甲");
         Long enrollmentId = enroll(student, courseId);
 
         mockMvc.perform(post("/api/enrollments/" + enrollmentId + "/drop")
@@ -154,9 +154,9 @@ class EnrollmentDropTest {
 
     @Test
     void drop_thenReEnroll_reusesRowWithoutNewInsert() throws Exception {
-        long teacherId = createTeacher("T01922", "退课李老师");
+        long teacherId = createTeacher("退课李老师");
         long courseId = createOpenCourse("CS921", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248929202", "退课乙");
+        MockHttpSession student = createAndLoginStudent("退课乙");
         Long enrollmentId = enroll(student, courseId);
 
         // 退课释放名额
@@ -188,10 +188,10 @@ class EnrollmentDropTest {
 
     @Test
     void drop_recordNotMineOrMissing_returns5007() throws Exception {
-        long teacherId = createTeacher("T01923", "退课张老师");
+        long teacherId = createTeacher("退课张老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
-        MockHttpSession owner = createAndLoginStudent("3248929203", "退课丙");
-        MockHttpSession other = createAndLoginStudent("3248929204", "退课丁");
+        MockHttpSession owner = createAndLoginStudent("退课丙");
+        MockHttpSession other = createAndLoginStudent("退课丁");
         Long enrollmentId = enroll(owner, courseId);
 
         // 非本人记录
@@ -214,9 +214,9 @@ class EnrollmentDropTest {
 
     @Test
     void drop_twice_returns5007() throws Exception {
-        long teacherId = createTeacher("T01924", "退课陈老师");
+        long teacherId = createTeacher("退课陈老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248929205", "退课戊");
+        MockHttpSession student = createAndLoginStudent("退课戊");
         Long enrollmentId = enroll(student, courseId);
 
         mockMvc.perform(post("/api/enrollments/" + enrollmentId + "/drop")
@@ -237,9 +237,9 @@ class EnrollmentDropTest {
 
     @Test
     void drop_gradeEntered_returns5006_failClosed() throws Exception {
-        long teacherId = createTeacher("T01925", "退课刘老师");
+        long teacherId = createTeacher("退课刘老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248929206", "退课己");
+        MockHttpSession student = createAndLoginStudent("退课己");
         Long enrollmentId = enroll(student, courseId);
         Long studentId = createdStudentIds.get(createdStudentIds.size() - 1);
 
@@ -275,9 +275,9 @@ class EnrollmentDropTest {
 
     @Test
     void drop_courseClosed_returns5005() throws Exception {
-        long teacherId = createTeacher("T01926", "退课黄老师");
+        long teacherId = createTeacher("退课黄老师");
         long courseId = createOpenCourse("CS920", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248929207", "退课庚");
+        MockHttpSession student = createAndLoginStudent("退课庚");
         Long enrollmentId = enroll(student, courseId);
 
         // 课程截止(开放选课→已截止):退课截止不晚于选课截止,窗口同步关闭
@@ -302,7 +302,7 @@ class EnrollmentDropTest {
 
     @Test
     void drop_teacherForbidden_returns403() throws Exception {
-        long teacherId = createTeacher("T01927", "退课周老师");
+        long teacherId = createTeacher("退课周老师");
         mockMvc.perform(post("/api/enrollments/1/drop")
                         .session(teacherSession(teacherId))
                         .with(csrf().asHeader()))
@@ -335,7 +335,7 @@ class EnrollmentDropTest {
         return login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -386,23 +386,27 @@ class EnrollmentDropTest {
         return id;
     }
 
-    private MockHttpSession createAndLoginStudent(String studentNo, String name) throws Exception {
-        createdStudentNos.add(studentNo);
+    private MockHttpSession createAndLoginStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdStudentIds.add(Long.parseLong(com.jayway.jsonpath.JsonPath.read(
-                result.getResponse().getContentAsString(), "$.data.id")));
-        createdUsernames.add(studentNo);
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        createdStudentIds.add(id);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        createdStudentNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
         // 关联账户初始密码为学号后 6 位
-        return login(studentNo, studentNo.substring(studentNo.length() - 6));
+        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
     }
 
     private void createAccount(String username, String password, Role role, Integer status) {

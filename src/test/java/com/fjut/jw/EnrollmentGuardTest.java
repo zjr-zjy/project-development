@@ -9,6 +9,7 @@ import com.fjut.jw.shared.internal.model.UserAccount;
 import com.fjut.jw.shared.internal.repository.UserAccountRepository;
 import com.fjut.jw.shared.security.Role;
 import com.fjut.jw.student.CollegeApi;
+import com.fjut.jw.student.MajorApi;
 import com.fjut.jw.student.internal.repository.StudentRepository;
 import com.fjut.jw.teacher.internal.repository.TeacherRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -77,7 +78,12 @@ class EnrollmentGuardTest {
     @Autowired
     private CollegeApi collegeApi;
 
+    @Autowired
+    private MajorApi majorApi;
+
     private String csCollegeId;
+
+    private String csMajorId;
 
     private final List<Long> createdCourseIds = new ArrayList<>();
     private final List<Long> createdScheduleIds = new ArrayList<>();
@@ -122,8 +128,8 @@ class EnrollmentGuardTest {
 
     @Test
     void creditLimit_blocksBeyond20_andDropReleasesQuota() throws Exception {
-        long teacherId = createTeacher("T01601", "学分守门甲");
-        MockHttpSession student = createAndLoginStudent("3248930001", "学分守门生");
+        long teacherId = createTeacher("学分守门甲");
+        MockHttpSession student = createAndLoginStudent("学分守门生");
         long courseA = createOpenCourse("CS9601", 60, teacherId, "10.0", "2026-2027-1");
         long courseB = createOpenCourse("CS9602", 60, teacherId, "10.0", "2026-2027-1");
         long courseC = createOpenCourse("CS9603", 60, teacherId, "0.5", "2026-2027-1");
@@ -152,8 +158,8 @@ class EnrollmentGuardTest {
 
     @Test
     void timeConflict_rejected5011_withReason() throws Exception {
-        long teacherId = createTeacher("T01602", "时间守门乙");
-        MockHttpSession student = createAndLoginStudent("3248930002", "时间守门生");
+        long teacherId = createTeacher("时间守门乙");
+        MockHttpSession student = createAndLoginStudent("时间守门生");
         long courseA = createOpenCourse("CS9611", 60, teacherId, "2.0", "2026-2027-1");
         long courseB = createOpenCourse("CS9612", 60, teacherId, "2.0", "2026-2027-1");
 
@@ -178,8 +184,8 @@ class EnrollmentGuardTest {
 
     @Test
     void venueConflict_rejected5012_beforeAnyEnrollment() throws Exception {
-        long teacherId = createTeacher("T01603", "场地守门丙");
-        MockHttpSession student = createAndLoginStudent("3248930003", "场地守门生");
+        long teacherId = createTeacher("场地守门丙");
+        MockHttpSession student = createAndLoginStudent("场地守门生");
         long courseA = createOpenCourse("CS9621", 60, teacherId, "2.0", "2026-2027-1");
         long courseB = createOpenCourse("CS9622", 60, teacherId, "2.0", "2026-2027-1");
 
@@ -202,8 +208,8 @@ class EnrollmentGuardTest {
 
     @Test
     void courseWithoutSchedule_skipsConflictChecks() throws Exception {
-        long teacherId = createTeacher("T01604", "无排课守门丁");
-        MockHttpSession student = createAndLoginStudent("3248930004", "无排课守门生");
+        long teacherId = createTeacher("无排课守门丁");
+        MockHttpSession student = createAndLoginStudent("无排课守门生");
         long scheduled = createOpenCourse("CS9631", 60, teacherId, "2.0", "2026-2027-1");
         long unscheduled = createOpenCourse("CS9632", 60, teacherId, "2.0", "2026-2027-1");
 
@@ -214,8 +220,8 @@ class EnrollmentGuardTest {
 
     @Test
     void crossSemesterCredits_notCountedTowardCap() throws Exception {
-        long teacherId = createTeacher("T01605", "跨期守门戊");
-        MockHttpSession student = createAndLoginStudent("3248930005", "跨期守门生");
+        long teacherId = createTeacher("跨期守门戊");
+        MockHttpSession student = createAndLoginStudent("跨期守门生");
         long lastTerm = createOpenCourse("CS9641", 60, teacherId, "10.0", "2025-2026-2");
         long thisTerm = createOpenCourse("CS9642", 60, teacherId, "10.0", "2026-2027-1");
 
@@ -254,24 +260,31 @@ class EnrollmentGuardTest {
         return saved.getId();
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
-        createdTeacherNos.add(teacherNo);
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                     .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         }
+        if (csMajorId == null) {
+            csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
+        }
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teacherNo\":\"" + teacherNo + "\",\"name\":\"" + name
-                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId + "\"}")
+                        .content("{\"name\":\"" + name
+                                + "\",\"gender\":\"男\",\"collegeId\":\"" + csCollegeId
+                                + "\",\"majorId\":\"" + csMajorId + "\",\"hireDate\":\"2026-01-10\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdUsernames.add(teacherNo);
-        return Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        // 不传工号由后端自动生成(T+学院号+专业号+入职年份+流水),回读生成工号用于清理
+        String generatedNo = teacherRepository.findById(id).orElseThrow().getTeacherNo();
+        createdTeacherNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
+        return id;
     }
 
     private long createOpenCourse(String courseNo, int capacity, long teacherId,
@@ -299,24 +312,28 @@ class EnrollmentGuardTest {
         return id;
     }
 
-    private MockHttpSession createAndLoginStudent(String studentNo, String name) throws Exception {
-        createdStudentNos.add(studentNo);
+    private MockHttpSession createAndLoginStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdStudentIds.add(Long.parseLong(com.jayway.jsonpath.JsonPath.read(
-                result.getResponse().getContentAsString(), "$.data.id")));
-        createdUsernames.add(studentNo);
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        createdStudentIds.add(id);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        createdStudentNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
         // 关联账户初始密码为学号后 6 位
-        String initialPassword = studentNo.substring(studentNo.length() - 6);
-        return login(studentNo, initialPassword);
+        String initialPassword = generatedNo.substring(generatedNo.length() - 6);
+        return login(generatedNo, initialPassword);
     }
 
     private void createAccount(String username, String password, Role role, Integer status) {

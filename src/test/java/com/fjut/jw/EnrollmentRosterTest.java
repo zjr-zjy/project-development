@@ -99,6 +99,8 @@ class EnrollmentRosterTest {
 
     private MockHttpSession adminSession;
     private MockHttpSession studentSession;
+    /** setUp 自动生成学号的学生(名单/导出/EnrollmentApi 断言使用生成学号) */
+    private String studentNo;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -113,10 +115,10 @@ class EnrollmentRosterTest {
         createAccount("admin_d05", "Passw0rd", Role.ADMIN, 1);
         adminSession = login("admin_d05", "Passw0rd");
 
-        long teacherId = createTeacher("T01941", "名单王老师");
+        long teacherId = createTeacher("名单王老师");
         createOpenCourse("CS940", "名单校验课程甲", 60, teacherId);
         createOpenCourse("CS941", "名单校验课程乙", 60, teacherId);
-        studentSession = createAndLoginStudent("3248929401", "名单甲");
+        studentSession = createAndLoginStudent("名单甲");
     }
 
     @AfterEach
@@ -186,14 +188,14 @@ class EnrollmentRosterTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.total").value(1))
-                .andExpect(jsonPath("$.data.items[0].studentNo").value("3248929401"))
+                .andExpect(jsonPath("$.data.items[0].studentNo").value(studentNo))
                 .andExpect(jsonPath("$.data.items[0].studentName").value("名单甲"))
                 .andExpect(jsonPath("$.data.items[0].className").value("网工2401"));
 
         // keyword 按学号过滤:命中
         mockMvc.perform(get("/api/enrollments/course/" + courseA)
                         .session(adminSession)
-                        .param("keyword", "3248929401"))
+                        .param("keyword", studentNo))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1));
 
@@ -222,7 +224,7 @@ class EnrollmentRosterTest {
 
         // 其他教师(另一门课的任课教师):查看非本人课程 403
         // (CS941 的任课教师仍是名单王老师,这里构造第二个教师验证越权)
-        createTeacher("T01942", "名单李老师");
+        createTeacher("名单李老师");
         String otherNo = createdTeacherNos.get(createdTeacherNos.size() - 1);
         MockHttpSession other = login(otherNo, otherNo.substring(Math.max(0, otherNo.length() - 6)));
         mockMvc.perform(get("/api/enrollments/course/" + courseA)
@@ -259,7 +261,7 @@ class EnrollmentRosterTest {
                 .andReturn();
         String csv = result.getResponse().getContentAsString();
         assertThat(csv).contains("学号,姓名,班级,选课时间");
-        assertThat(csv).contains("3248929401");
+        assertThat(csv).contains(studentNo);
         assertThat(csv).contains("名单甲");
 
         // 教师导出:403(导出仅管理员,setUp 创建的名单王老师,工号自动生成)
@@ -283,7 +285,7 @@ class EnrollmentRosterTest {
         // 供 E-03/E-04 名单初始化
         List<EnrollmentStudentDto> roster = enrollmentApi.listActiveStudents(courseA);
         assertThat(roster).hasSize(1);
-        assertThat(roster.get(0).studentNo()).isEqualTo("3248929401");
+        assertThat(roster.get(0).studentNo()).isEqualTo(studentNo);
         assertThat(roster.get(0).studentName()).isEqualTo("名单甲");
         assertThat(roster.get(0).className()).isEqualTo("网工2401");
 
@@ -311,7 +313,7 @@ class EnrollmentRosterTest {
                 .findFirst().orElseThrow().getId();
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -361,22 +363,27 @@ class EnrollmentRosterTest {
                 .andExpect(jsonPath("$.code").value(0));
     }
 
-    private MockHttpSession createAndLoginStudent(String studentNo, String name) throws Exception {
-        createdStudentNos.add(studentNo);
+    private MockHttpSession createAndLoginStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdStudentIds.add(Long.parseLong(com.jayway.jsonpath.JsonPath.read(
-                result.getResponse().getContentAsString(), "$.data.id")));
-        createdUsernames.add(studentNo);
-        return login(studentNo, studentNo.substring(studentNo.length() - 6));
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        createdStudentIds.add(id);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        createdStudentNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
+        studentNo = generatedNo;
+        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
     }
 
     private void createAccount(String username, String password, Role role, Integer status) {

@@ -121,7 +121,7 @@ class GradeRatioTest {
         createAccount("admin_e11", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e11", "Passw0rd");
 
-        teacherId = createTeacher("T01951", "比例王老师");
+        teacherId = createTeacher("比例王老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
         activePeriodCourseId = createCourse("GR9001", teacherId, "2026-2027-1");
@@ -183,7 +183,7 @@ class GradeRatioTest {
 
     @Test
     void teacher_setRatio_notOwner_returns403() throws Exception {
-        long otherTeacherId = createTeacher("T01952", "比例李老师");
+        long otherTeacherId = createTeacher("比例李老师");
         String otherNo = teacherRepository.findById(otherTeacherId).orElseThrow().getTeacherNo();
         MockHttpSession otherTeacher = login(otherNo, otherNo.substring(Math.max(0, otherNo.length() - 6)));
 
@@ -308,7 +308,7 @@ class GradeRatioTest {
     @Test
     void roleAndAuthGuard() throws Exception {
         // 学生:403
-        MockHttpSession student = createAndLoginStudent("3248940012", "比例学生乙");
+        MockHttpSession student = createAndLoginStudent("比例学生乙");
         mockMvc.perform(put("/api/grade-ratios/course/" + futurePeriodCourseId)
                         .session(student)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -361,7 +361,7 @@ class GradeRatioTest {
         usernames.add(username);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -406,21 +406,25 @@ class GradeRatioTest {
         return id;
     }
 
-    private MockHttpSession createAndLoginStudent(String studentNo, String name) throws Exception {
+    private MockHttpSession createAndLoginStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        studentIds.add(Long.parseLong(com.jayway.jsonpath.JsonPath.read(
-                result.getResponse().getContentAsString(), "$.data.id")));
-        usernames.add(studentNo);
-        return login(studentNo, studentNo.substring(studentNo.length() - 6));
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        studentIds.add(id);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        usernames.add(generatedNo);
+        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
     }
 
     private MockHttpSession login(String username, String password) throws Exception {

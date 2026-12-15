@@ -106,14 +106,14 @@ class EnrollmentAvailableTest {
         createAccount("admin_d02", "Passw0rd", Role.ADMIN, 1);
         adminSession = login("admin_d02", "Passw0rd");
 
-        long teacherId = createTeacher("T01911", "可选王老师");
+        long teacherId = createTeacher("可选王老师");
         // 两门开放选课 + 一门已截止 + 一门其他学期,名称统一带"可选查询"关键字便于过滤断言
         createCourse("CS910", "可选查询网络原理", "必修", "2026-2027-1", "开放选课", teacherId, 60);
         createCourse("CS911", "可选查询数据结构", "选修", "2026-2027-1", "开放选课", teacherId, 3);
         createCourse("CS912", "可选查询编译原理", "必修", "2026-2027-1", "已截止", teacherId, 60);
         createCourse("CS913", "可选查询操作系统", "必修", "2026-2027-2", "开放选课", teacherId, 60);
 
-        studentSession = createAndLoginStudent("3248929101", "可选甲");
+        studentSession = createAndLoginStudent("可选甲");
     }
 
     @AfterEach
@@ -252,7 +252,7 @@ class EnrollmentAvailableTest {
                 .andExpect(jsonPath("$.code").value(1004));
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -316,23 +316,27 @@ class EnrollmentAvailableTest {
         };
     }
 
-    private MockHttpSession createAndLoginStudent(String studentNo, String name) throws Exception {
-        createdStudentNos.add(studentNo);
+    private MockHttpSession createAndLoginStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdStudentIds.add(Long.parseLong(com.jayway.jsonpath.JsonPath.read(
-                result.getResponse().getContentAsString(), "$.data.id")));
-        createdUsernames.add(studentNo);
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        createdStudentIds.add(id);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        createdStudentNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
         // 关联账户初始密码为学号后 6 位
-        return login(studentNo, studentNo.substring(studentNo.length() - 6));
+        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
     }
 
     private void createAccount(String username, String password, Role role, Integer status) {

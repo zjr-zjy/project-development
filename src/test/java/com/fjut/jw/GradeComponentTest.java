@@ -135,7 +135,7 @@ class GradeComponentTest {
         adminSession = login("admin_e12", "Passw0rd");
         adminUser = new CurrentUserDto(-1L, "admin_e12", "管理员", Role.ADMIN, null);
 
-        teacherId = createTeacher("T01941", "分项王老师");
+        teacherId = createTeacher("分项王老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
         teacherUser = new CurrentUserDto(-2L, generatedNo, "分项王老师", Role.TEACHER, teacherId);
@@ -372,7 +372,7 @@ class GradeComponentTest {
         usernames.add(username);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();

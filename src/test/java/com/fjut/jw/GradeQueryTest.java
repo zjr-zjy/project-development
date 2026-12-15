@@ -103,6 +103,9 @@ class GradeQueryTest {
     private long courseId2;
     private long student1Id;
     private long student2Id;
+    /** 自动生成的学号(setUp 回读,登录与关键字断言使用) */
+    private String student1No;
+    private String student2No;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -118,16 +121,19 @@ class GradeQueryTest {
         createAccount("admin_e06", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e06", "Passw0rd");
 
-        teacherId = createTeacher("T01951", "查询钱老师");
+        teacherId = createTeacher("查询钱老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
         courseId1 = createCourse("GQ9101", teacherId, "2026-2027-1");
         courseId2 = createCourse("GQ9102", teacherId, "2027-2028-1");
 
-        student1Id = createStudent("3248950001", "查询甲");
-        student2Id = createStudent("3248950002", "查询乙");
-        student1Session = login("3248950001", "950001");
-        student2Session = login("3248950002", "950002");
+        student1Id = createStudent("查询甲");
+        student2Id = createStudent("查询乙");
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与断言
+        student1No = studentRepository.findById(student1Id).orElseThrow().getStudentNo();
+        student2No = studentRepository.findById(student2Id).orElseThrow().getStudentNo();
+        student1Session = login(student1No, student1No.substring(student1No.length() - 6));
+        student2Session = login(student2No, student2No.substring(student2No.length() - 6));
 
         // s1:两门已发布已录入(参与绩点);s2:一门已发布缺考(不参与绩点)+一门未发布(不可见)
         insertGrade(910041L, student1Id, courseId1, new BigDecimal("88.5"), new BigDecimal("3.85"),
@@ -140,8 +146,8 @@ class GradeQueryTest {
 
         // 名单契约(E-04):course1 的有效选课为两名学生
         when(enrollmentApi.listActiveStudents(eq(courseId1))).thenReturn(List.of(
-                new EnrollmentStudentDto(910041L, student1Id, "3248950001", "查询甲", "网工2401"),
-                new EnrollmentStudentDto(910043L, student2Id, "3248950002", "查询乙", "网工2401")));
+                new EnrollmentStudentDto(910041L, student1Id, student1No, "查询甲", "网工2401"),
+                new EnrollmentStudentDto(910043L, student2Id, student2No, "查询乙", "网工2401")));
     }
 
     @AfterEach
@@ -236,7 +242,7 @@ class GradeQueryTest {
                 .andExpect(jsonPath("$.data.total").value(2));
 
         // 按学号关键字
-        mockMvc.perform(get("/api/grades").param("keyword", "3248950001")
+        mockMvc.perform(get("/api/grades").param("keyword", student1No)
                         .session(adminSession))
                 .andExpect(jsonPath("$.data.total").value(2));
 
@@ -285,10 +291,10 @@ class GradeQueryTest {
 
         // 学号关键字
         mockMvc.perform(get("/api/grades/course/" + courseId1)
-                        .param("keyword", "3248950001")
+                        .param("keyword", student1No)
                         .session(teacherSession))
                 .andExpect(jsonPath("$.data.total").value(1))
-                .andExpect(jsonPath("$.data.items[0].studentNo").value("3248950001"));
+                .andExpect(jsonPath("$.data.items[0].studentNo").value(student1No));
 
         // 姓名关键字
         mockMvc.perform(get("/api/grades/course/" + courseId1)
@@ -350,7 +356,7 @@ class GradeQueryTest {
         usernames.add(username);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -394,13 +400,14 @@ class GradeQueryTest {
         return id;
     }
 
-    private long createStudent(String studentNo, String name) throws Exception {
+    private long createStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -408,7 +415,9 @@ class GradeQueryTest {
         long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
         studentIds.add(id);
-        usernames.add(studentNo);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        usernames.add(generatedNo);
         return id;
     }
 

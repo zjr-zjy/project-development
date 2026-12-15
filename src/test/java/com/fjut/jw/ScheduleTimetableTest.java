@@ -56,10 +56,9 @@ class ScheduleTimetableTest {
     private static final String SEMESTER = "2099-2098-1";
     private static final String SEMESTER_NO_CONFIG = "2099-2098-2";
     private static final String CLASS_NAME = "网络工程2301";
-    private static final String STU_A_NO = "209910001";
-    private static final String STU_B_NO = "209910002";
-    private static final String TEACHER_A = "T01121";
-    private static final String TEACHER_B = "T01122";
+    /** 直插学生学号:新格式 S+学院01+专业0103+入学年份2099+流水904/905(流水为本类专用,避免跨类冲突) */
+    private static final String STU_A_NO = "S0101032099904";
+    private static final String STU_B_NO = "S0101032099905";
 
     @Autowired
     private MockMvc mockMvc;
@@ -152,8 +151,8 @@ class ScheduleTimetableTest {
                 .orElseThrow()
                 .id());
         csMajorId = majorApi.listByCollegeNo("01").stream().findFirst().orElseThrow().id();
-        teacherAId = createTeacher(TEACHER_A, "课表王老师");
-        long teacherBId = createTeacher(TEACHER_B, "课表李老师");
+        teacherAId = createTeacher("课表王老师");
+        long teacherBId = createTeacher("课表李老师");
         teacherANo = teacherRepository.findById(teacherAId).orElseThrow().getTeacherNo();
         courseAId = createCourse("CS311", "课表课程A", teacherAId);
         courseBId = createCourse("CS312", "课表课程B", teacherBId);
@@ -371,7 +370,7 @@ class ScheduleTimetableTest {
                 result.getResponse().getContentAsString(), "$.data.id");
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         // B-12 归属增强契约:collegeId 必填;不传工号由后端自动生成(T+学院号+专业号+入职年份+流水)
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)

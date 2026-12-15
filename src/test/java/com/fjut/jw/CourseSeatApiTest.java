@@ -112,7 +112,7 @@ class CourseSeatApiTest {
 
     @Test
     void getForEnrollment_contractFields() {
-        long teacherId = saveTeacher("T2026701", "名额王老师");
+        long teacherId = saveTeacher("T01012099011", "名额王老师");
         long courseId = saveCourse("CS707", 30, "开放选课", teacherId, "必修", "2026-2027-1");
         courseApi.reserveSeat(courseId);
 

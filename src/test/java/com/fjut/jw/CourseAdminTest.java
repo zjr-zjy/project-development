@@ -104,7 +104,7 @@ class CourseAdminTest {
 
     @Test
     void createCourse_initialPendingOpenAndZeroCount() throws Exception {
-        long teacherId = createTeacher("T01401", "课程王老师");
+        long teacherId = createTeacher("课程王老师");
         MvcResult result = mockMvc.perform(post("/api/courses")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -128,7 +128,7 @@ class CourseAdminTest {
 
     @Test
     void createCourse_duplicateNoSemester_returns4001() throws Exception {
-        long teacherId = createTeacher("T01402", "课程李老师");
+        long teacherId = createTeacher("课程李老师");
         createCourse("CS102", "数据结构", teacherId, "2026-2027-1");
 
         mockMvc.perform(post("/api/courses")
@@ -143,7 +143,7 @@ class CourseAdminTest {
 
     @Test
     void createCourse_sameNoDifferentSemester_ok() throws Exception {
-        long teacherId = createTeacher("T01403", "课程张老师");
+        long teacherId = createTeacher("课程张老师");
         createCourse("CS103", "操作系统", teacherId, "2026-2027-1");
 
         MvcResult result = mockMvc.perform(post("/api/courses")
@@ -173,7 +173,7 @@ class CourseAdminTest {
 
     @Test
     void createCourse_creditsOutOfRange_returns4005() throws Exception {
-        long teacherId = createTeacher("T01404", "课程陈老师");
+        long teacherId = createTeacher("课程陈老师");
         mockMvc.perform(post("/api/courses")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -189,7 +189,7 @@ class CourseAdminTest {
      */
     @Test
     void createCourse_hoursInvalid_returns4005() throws Exception {
-        long teacherId = createTeacher("T01404", "课程陈老师");
+        long teacherId = createTeacher("课程陈老师");
         mockMvc.perform(post("/api/courses")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -202,7 +202,7 @@ class CourseAdminTest {
 
     @Test
     void listCourses_filtersPaginationAndRemaining() throws Exception {
-        long teacherId = createTeacher("T01405", "课程刘老师");
+        long teacherId = createTeacher("课程刘老师");
         createCourse("CS201", "数据库原理 filtrA", teacherId, "2026-2027-1");
         createCourse("CS202", "计算机组成 filtrA", teacherId, "2026-2027-1");
         createCourse("CS203", "数据库原理 filtrB", teacherId, "2026-2027-2");
@@ -234,7 +234,7 @@ class CourseAdminTest {
 
     @Test
     void updateCourse_ignoresCourseNoAndSemesterChange() throws Exception {
-        long teacherId = createTeacher("T01406", "课程黄老师");
+        long teacherId = createTeacher("课程黄老师");
         long courseId = createCourse("CS301", "机器学习", teacherId, "2026-2027-1");
 
         mockMvc.perform(put("/api/courses/" + courseId)
@@ -276,7 +276,7 @@ class CourseAdminTest {
                 .andExpect(jsonPath("$.code").value(1005));
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();

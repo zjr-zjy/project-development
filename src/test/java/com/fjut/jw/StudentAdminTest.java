@@ -80,24 +80,24 @@ class StudentAdminTest {
 
     @Test
     void createStudent_linksAccountInTransaction() throws Exception {
-        String studentNo = "2024010101";
-        // 先登记再请求:断言中断也能被 AfterEach 清理
-        createdStudentNos.add(studentNo);
-        createdUsernames.add(studentNo);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号登记清理列表
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(studentNo, "张一", "男", "网工2401", "网络工程", 2024,
-                                "13800001234", "zhang1@example.com", "2024-09-01"))
+                        .content("{\"studentNo\":\"\",\"name\":\"张一\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\","
+                                + "\"gradeYear\":2024,\"phone\":\"13800001234\",\"email\":\"zhang1@example.com\""
+                                + ",\"enrollDate\":\"2024-09-01\",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.id").isNotEmpty())
                 .andReturn();
-        createdStudentNos.add(studentNo);
 
         long studentId = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.id"));
+        String studentNo = studentRepository.findById(studentId).orElseThrow().getStudentNo();
+        createdStudentNos.add(studentNo);
+        createdUsernames.add(studentNo);
         // 账户联动:用户名=学号、角色 STUDENT、refId=学生主键
         UserAccount account = accountRepository.findByUsername(studentNo).orElseThrow();
         assertThat(account.getRole()).isEqualTo(Role.STUDENT);
@@ -107,8 +107,7 @@ class StudentAdminTest {
 
     @Test
     void createStudent_duplicateNo_returns2001() throws Exception {
-        String studentNo = "2024010102";
-        createStudent(studentNo, "张二");
+        String studentNo = createStudent("张二");
         mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -135,9 +134,9 @@ class StudentAdminTest {
 
     @Test
     void listStudents_filtersPaginationAndMasking() throws Exception {
-        createStudent("2024020101", "李 filtrA", "13800002111", "a@school.edu");
-        createStudent("2024020102", "王 filtrB", "13900002222", "b@school.edu");
-        createStudent("2024030101", " filtrA赵", "13700002333", "c@school.edu");
+        String no1 = createStudent("李 filtrA", "13800002111", "a@school.edu");
+        createStudent("王 filtrB", "13900002222", "b@school.edu");
+        createStudent(" filtrA赵", "13700002333", "c@school.edu");
 
         // 姓名模糊 + 班级精确:命中 2 条
         mockMvc.perform(get("/api/students")
@@ -150,14 +149,14 @@ class StudentAdminTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.items.length()").value(2))
-                // 脱敏:前3后4;items 按 id 升序,首条为 2024020101
+                // 脱敏:前3后4;items 按 id 升序,首条为最先建档的李 filtrA
                 .andExpect(jsonPath("$.data.items[0].phoneMasked").value("138****2111"))
                 .andExpect(jsonPath("$.data.items[0].emailMasked").value("a***@school.edu"));
 
         // 学号精确筛选
         mockMvc.perform(get("/api/students")
                         .session(adminSession)
-                        .param("studentNo", "2024020101")
+                        .param("studentNo", no1)
                         .param("page", "1")
                         .param("size", "10"))
                 .andExpect(status().isOk())
@@ -196,8 +195,7 @@ class StudentAdminTest {
 
     @Test
     void updateStudent_ignoresStudentNoChange() throws Exception {
-        String studentNo = "2024040101";
-        createStudent(studentNo, "钱五");
+        String studentNo = createStudent("钱五");
 
         Student before = studentRepository.findAll().stream()
                 .filter(s -> s.getStudentNo().equals(studentNo)).findFirst().orElseThrow();
@@ -240,21 +238,28 @@ class StudentAdminTest {
                 + ",\"phone\":\"" + phone + "\",\"email\":\"" + email + "\",\"enrollDate\":\"" + enrollDate + "\"}";
     }
 
-    private void createStudent(String studentNo, String name) throws Exception {
-        createStudent(studentNo, name, "", "");
-    }
-
-    private void createStudent(String studentNo, String name, String phone, String email) throws Exception {
-        createdStudentNos.add(studentNo);
-        mockMvc.perform(post("/api/students")
+    /** 纯造数:不传学号由后端自动生成,回读生成学号登记清理列表并返回(后续查询/编辑用) */
+    private String createStudent(String name, String phone, String email) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody(studentNo, name, "男", "网工2401", "网络工程", 2024,
-                                phone, email, "2024-09-01"))
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\","
+                                + "\"gradeYear\":2024,\"phone\":\"" + phone + "\",\"email\":\"" + email + "\""
+                                + ",\"enrollDate\":\"2024-09-01\",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
-        createdUsernames.add(studentNo);
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        createdStudentNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
+        return generatedNo;
+    }
+
+    private String createStudent(String name) throws Exception {
+        return createStudent(name, "", "");
     }
 
     private UserAccount createAccount(String username, String password, Role role, Integer status) {

@@ -128,7 +128,7 @@ class GradeReturnTest {
         createAccount("admin_e13", "Passw0rd", Role.ADMIN);
         adminSession = login("admin_e13", "Passw0rd");
 
-        teacherId = createTeacher("T01973", "返回王老师");
+        teacherId = createTeacher("返回王老师");
         String generatedNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         teacherSession = login(generatedNo, generatedNo.substring(Math.max(0, generatedNo.length() - 6)));
         teacherUser = new CurrentUserDto(-2L, generatedNo, "返回王老师", Role.TEACHER, teacherId);
@@ -289,7 +289,7 @@ class GradeReturnTest {
         usernames.add(username);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();

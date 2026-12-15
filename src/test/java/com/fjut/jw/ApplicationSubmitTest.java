@@ -52,7 +52,7 @@ class ApplicationSubmitTest {
     private static final String OTHER_TEACHER_NO = "99D09999";
     /** 测试学生主键(99D 段隔离),学生提交申请时 applicant_id 取其学号 */
     private static final Long STUDENT_ID = 999999L;
-    private static final String STUDENT_NO = "99D2025001";
+    private static final String STUDENT_NO = "S0101032099911";
 
     @Autowired
     private MockMvc mockMvc;

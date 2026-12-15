@@ -44,8 +44,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ApplicationQueryTest {
 
-    private static final String TEACHER_NO = "T01201";
-
     @Autowired
     private MockMvc mockMvc;
 
@@ -100,12 +98,12 @@ class ApplicationQueryTest {
         createAccount("student_d13", Role.STUDENT, 999998L);
         jdbcTemplate.update(
                 "INSERT INTO student (id, student_no, name, gender, class_name, major, grade_year, status, enroll_date)"
-                        + " VALUES (999998, '99D2025002', 'D13学生', '男', '计算机2401', '计算机科学与技术',"
+                        + " VALUES (999998, 'S0101032099912', 'D13学生', '男', '计算机2401', '计算机科学与技术',"
                         + " 2025, '在读', '2025-09-01')");
         adminSession = login("admin_d13", "Passw0rd");
         studentSession = login("student_d13", "Passw0rd");
 
-        String teacherNo = createTeacher(TEACHER_NO, "D13查询教师");
+        String teacherNo = createTeacher("D13查询教师");
         // 关联账户初始密码为工号后 6 位
         teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
     }
@@ -305,7 +303,7 @@ class ApplicationQueryTest {
                 .andExpect(jsonPath("$.code").value(0));
     }
 
-    private String createTeacher(String teacherNo, String name) throws Exception {
+    private String createTeacher(String name) throws Exception {
         String csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
         MvcResult result = mockMvc.perform(post("/api/teachers")

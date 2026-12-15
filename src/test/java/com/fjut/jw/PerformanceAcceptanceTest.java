@@ -29,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -47,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * NFR-P-02:单次选课提交 ≤ 3 秒(容量满快速失败由 D 的 EnrollmentConcurrencyTest 覆盖);
  * NFR-P-03:1 万条数据量下,分页查询单页返回 ≤ 1 秒;
  * NFR-P-04:单次 100 条成绩批量保存 ≤ 5 秒。
- * 数据约定:学号 9904xxxx、课程号 LF04Pxxx、教师工号自动生成(T+学院号+专业号+入职年份+流水,按清理列表回收)、管理员 admin_le04 为本测试专用段,前后置清理;
+ * 数据约定:学号自动生成(S+学院号+专业号+入学年份+流水,按清理列表回收)、课程号 LF04Pxxx、教师工号自动生成(T+学院号+专业号+入职年份+流水,按清理列表回收)、管理员 admin_le04 为本测试专用段,前后置清理;
  * 走真实 HTTP 层(MockMvc 含过滤器链与事务)计量响应时间,经真实选课链路的并发选课同时回归 LE-01 事件链修复。
  */
 @SpringBootTest(properties = {
@@ -90,8 +91,15 @@ class PerformanceAcceptanceTest {
     @Autowired
     private com.fjut.jw.teacher.internal.repository.TeacherRepository teacherRepository;
 
+    @Autowired
+    private com.fjut.jw.student.internal.repository.StudentRepository studentRepository;
+
     /** 本类创建的教师生成工号(teacher_no 与关联账户 username),前后置清理 */
     private final List<String> createdTeacherNos = new ArrayList<>();
+
+    /** 本类创建的学生 id 与生成学号(SQL 联查与前后置清理使用) */
+    private final List<Long> createdStudentIds = new ArrayList<>();
+    private final List<String> createdStudentNos = new ArrayList<>();
 
     private MockHttpSession adminSession;
 
@@ -112,22 +120,30 @@ class PerformanceAcceptanceTest {
         eventRepository.deleteAll();
     }
 
-    /** 本测试专用数据段清理(表间无数据库外键):成绩/选课按学号段联删,再清课程、学生与账户 */
+    /** 本测试专用数据段清理(表间无数据库外键):成绩/选课按学生 id 联删,再清学生、账户与课程 */
     private void clearTestData() {
-        jdbcTemplate.update("DELETE g FROM grade g "
-                + "JOIN enrollment e ON g.enrollment_id = e.id "
-                + "JOIN student s ON e.student_id = s.id WHERE s.student_no LIKE '9904%'");
-        jdbcTemplate.update("DELETE e FROM enrollment e "
-                + "JOIN student s ON e.student_id = s.id WHERE s.student_no LIKE '9904%'");
+        for (Long studentId : createdStudentIds) {
+            jdbcTemplate.update("DELETE g FROM grade g "
+                    + "JOIN enrollment e ON g.enrollment_id = e.id WHERE e.student_id = ?", studentId);
+            jdbcTemplate.update("DELETE FROM enrollment WHERE student_id = ?", studentId);
+        }
+        createdStudentNos.forEach(no ->
+                jdbcTemplate.update("DELETE FROM user_account WHERE username = ?", no));
+        createdStudentIds.forEach(studentRepository::deleteById);
         jdbcTemplate.update("DELETE FROM course WHERE course_no LIKE 'LF04P%'");
         createdTeacherNos.forEach(no -> {
             jdbcTemplate.update("DELETE FROM teacher WHERE teacher_no = ?", no);
             jdbcTemplate.update("DELETE FROM user_account WHERE username = ?", no);
         });
-        jdbcTemplate.update("DELETE FROM student WHERE student_no LIKE '9904%'");
-        jdbcTemplate.update("DELETE FROM user_account WHERE username LIKE '9904%' OR username = ?",
-                ADMIN_USERNAME);
+        jdbcTemplate.update("DELETE FROM user_account WHERE username = ?", ADMIN_USERNAME);
+        createdStudentIds.clear();
+        createdStudentNos.clear();
         createdTeacherNos.clear();
+    }
+
+    /** 本类创建的学生 id 的 IN 子句串(SQL 联查限定本类造数) */
+    private String studentIdCsv() {
+        return createdStudentIds.stream().map(String::valueOf).collect(Collectors.joining(","));
     }
 
     /**
@@ -137,7 +153,7 @@ class PerformanceAcceptanceTest {
      */
     @Test
     void concurrent50Users_mixedLoad_nfrP01P02() throws Exception {
-        long teacherId = createTeacher("T01101", "性能压测教师甲");
+        long teacherId = createTeacher("性能压测教师甲");
         List<Long> courseIds = new ArrayList<>();
         for (int i = 1; i <= 10; i++) {
             courseIds.add(createOpenCourse(String.format("LF04PA%02d", i), 60, teacherId));
@@ -145,9 +161,8 @@ class PerformanceAcceptanceTest {
         int users = 50;
         List<MockHttpSession> sessions = new ArrayList<>();
         for (int i = 1; i <= users; i++) {
-            String studentNo = "990401" + String.format("%02d", i);
-            createStudent(studentNo, "并发学生" + i);
-            sessions.add(login(studentNo, studentNo.substring(studentNo.length() - 6)));
+            String generatedNo = createStudent("并发学生" + i);
+            sessions.add(login(generatedNo, generatedNo.substring(generatedNo.length() - 6)));
         }
 
         List<Long> queryDurations = Collections.synchronizedList(new ArrayList<>());
@@ -171,10 +186,10 @@ class PerformanceAcceptanceTest {
                     "SELECT selected_count FROM course WHERE id = ?", Integer.class, courseId))
                     .as("课程 %d 已选人数", courseId).isEqualTo(5);
         }
-        // 真实选课链路同步初始化待录入成绩,并发下仍 1:1 落库
+        // 真实选课链路同步初始化待录入成绩,并发下仍 1:1 落库(按本类创建的学生 id 联查)
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM grade g JOIN enrollment e ON g.enrollment_id = e.id "
-                        + "JOIN student s ON e.student_id = s.id WHERE s.student_no LIKE '990401%'",
+                        + "WHERE e.student_id IN (" + studentIdCsv() + ")",
                 Integer.class)).isEqualTo(users);
 
         // NFR-P-01:95% 的查询与保存请求 ≤ 2 秒(共 200 次请求)
@@ -198,25 +213,25 @@ class PerformanceAcceptanceTest {
      */
     @Test
     void pagination10kRows_nfrP03() throws Exception {
-        long teacherId = createTeacher("T01102", "性能压测教师乙");
+        long teacherId = createTeacher("性能压测教师乙");
         for (int i = 1; i <= 100; i++) {
             createCourse(String.format("LF04PB%03d", i), 60, teacherId);
         }
         for (int i = 0; i < 100; i++) {
-            createStudent("990402" + String.format("%02d", i), "分页学生" + i);
+            createStudent("分页学生" + i);
         }
         jdbcTemplate.update("INSERT INTO enrollment (student_id, course_id, status) "
                 + "SELECT s.id, c.id, '已选' FROM student s CROSS JOIN course c "
-                + "WHERE s.student_no LIKE '990402%' AND c.course_no LIKE 'LF04PB%'");
+                + "WHERE s.id IN (" + studentIdCsv() + ") AND c.course_no LIKE 'LF04PB%'");
         jdbcTemplate.update("INSERT INTO grade (enrollment_id, student_id, course_id, status) "
                 + "SELECT e.id, e.student_id, e.course_id, '待录入' FROM enrollment e "
-                + "JOIN student s ON e.student_id = s.id WHERE s.student_no LIKE '990402%'");
+                + "WHERE e.student_id IN (" + studentIdCsv() + ")");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM enrollment e JOIN student s ON e.student_id = s.id WHERE s.student_no LIKE '990402%'",
+                "SELECT COUNT(*) FROM enrollment e WHERE e.student_id IN (" + studentIdCsv() + ")",
                 Integer.class)).isEqualTo(10000);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM grade g JOIN enrollment e ON g.enrollment_id = e.id "
-                        + "JOIN student s ON e.student_id = s.id WHERE s.student_no LIKE '990402%'",
+                        + "WHERE e.student_id IN (" + studentIdCsv() + ")",
                 Integer.class)).isEqualTo(10000);
 
         for (int page = 1; page <= 5; page++) {
@@ -237,19 +252,19 @@ class PerformanceAcceptanceTest {
      */
     @Test
     void batchSave100Grades_nfrP04() throws Exception {
-        long teacherId = createTeacher("T01103", "性能压测教师丙");
+        long teacherId = createTeacher("性能压测教师丙");
         String teacherNo = teacherRepository.findById(teacherId).orElseThrow().getTeacherNo();
         MockHttpSession teacherSession = login(teacherNo, teacherNo.substring(Math.max(0, teacherNo.length() - 6)));
         long courseId = createOpenCourse("LF04PC01", 120, teacherId);
         for (int i = 0; i < 100; i++) {
-            createStudent("990404" + String.format("%02d", i), "批量学生" + i);
+            createStudent("批量学生" + i);
         }
         jdbcTemplate.update("INSERT INTO enrollment (student_id, course_id, status) "
                 + "SELECT s.id, c.id, '已选' FROM student s, course c "
-                + "WHERE s.student_no LIKE '990404%' AND c.course_no = 'LF04PC01'");
+                + "WHERE s.id IN (" + studentIdCsv() + ") AND c.course_no = 'LF04PC01'");
         jdbcTemplate.update("INSERT INTO grade (enrollment_id, student_id, course_id, status) "
                 + "SELECT e.id, e.student_id, e.course_id, '待录入' FROM enrollment e "
-                + "JOIN student s ON e.student_id = s.id WHERE s.student_no LIKE '990404%'");
+                + "WHERE e.student_id IN (" + studentIdCsv() + ")");
 
         // 名单接口为分页接口,默认页大小 10,显式按 100 条取整页
         MvcResult roster = mockMvc.perform(get("/api/grades/course/" + courseId)
@@ -377,7 +392,7 @@ class PerformanceAcceptanceTest {
         accountRepository.save(account);
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -426,18 +441,24 @@ class PerformanceAcceptanceTest {
         return id;
     }
 
-    private long createStudent(String studentNo, String name) throws Exception {
+    private String createStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        return Long.parseLong(JsonPath.read(result.getResponse().getContentAsString(), "$.data.id"));
+        long id = Long.parseLong(JsonPath.read(result.getResponse().getContentAsString(), "$.data.id"));
+        createdStudentIds.add(id);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        createdStudentNos.add(generatedNo);
+        return generatedNo;
     }
 
     private MockHttpSession login(String username, String password) throws Exception {

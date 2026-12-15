@@ -60,7 +60,8 @@ class ApplicationReviewTest {
     private static final long TEST_ID_BASE = 931000L;
     /** 测试学生(2026-12-12 拍板扩展:学生 Y/C/M 申请链路) */
     private static final long STUDENT_ID = 931998L;
-    private static final String STUDENT_NO = "99D2025003";
+    /** 直插学生学号:新格式 S+学院01+专业0103+入学年份2099+流水902(流水为本类专用,避免跨类冲突) */
+    private static final String STUDENT_NO = "S0101032099902";
 
     @Autowired
     private MockMvc mockMvc;

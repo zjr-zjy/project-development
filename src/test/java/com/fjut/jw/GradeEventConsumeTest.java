@@ -42,6 +42,10 @@ class GradeEventConsumeTest {
 
     private static final long TEST_ID_BASE = 910000L;
 
+    /** 直插学生使用的新格式学号(S+学院01+专业0103+入学年份2099+流水),流水段为本类专用,避免与其他类冲突 */
+    private static final String SEED_STUDENT_NO_1 = "S0101032099001";
+    private static final String SEED_STUDENT_NO_2 = "S0101032099002";
+
     @Autowired
     private GradeEventListener gradeEventListener;
 
@@ -132,8 +136,8 @@ class GradeEventConsumeTest {
     @Test
     void reconcile_createsMissing_andNeverTouchesExisting() {
         // 造数:两个学生 + 一门课程 + 两条有效选课;teacher_id 无外键,可用占位值
-        Student s1 = createStudent("3248937001", "对账甲");
-        Student s2 = createStudent("3248937002", "对账乙");
+        Student s1 = createStudent(SEED_STUDENT_NO_1, "对账甲");
+        Student s2 = createStudent(SEED_STUDENT_NO_2, "对账乙");
         Course course = createCourse("GC9001");
         Enrollment e1 = createEnrollment(s1.getId(), course.getId());
         Enrollment e2 = createEnrollment(s2.getId(), course.getId());

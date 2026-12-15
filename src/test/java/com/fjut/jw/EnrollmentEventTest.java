@@ -147,9 +147,9 @@ class EnrollmentEventTest {
 
     @Test
     void enroll_persistsEventAndPublishesAfterCommit(ApplicationEvents events) throws Exception {
-        long teacherId = createTeacher("T01931", "事件王老师");
+        long teacherId = createTeacher("事件王老师");
         long courseId = createOpenCourse("CS930", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248929301", "事件甲");
+        MockHttpSession student = createAndLoginStudent("事件甲");
         Long enrollmentId = enroll(student, courseId);
 
         // 选课事务提交后:事件行存在且已投递成功
@@ -173,9 +173,9 @@ class EnrollmentEventTest {
 
     @Test
     void publishPending_republishesPendingRows() throws Exception {
-        long teacherId = createTeacher("T01932", "事件李老师");
+        long teacherId = createTeacher("事件李老师");
         long courseId = createOpenCourse("CS930", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248929302", "事件乙");
+        MockHttpSession student = createAndLoginStudent("事件乙");
         enroll(student, courseId);
 
         // 模拟"提交后崩溃"漏投:事件行停留在待处理
@@ -223,9 +223,9 @@ class EnrollmentEventTest {
 
     @Test
     void reconcile_backfillsActiveEnrollmentWithoutGrade() throws Exception {
-        long teacherId = createTeacher("T01933", "事件张老师");
+        long teacherId = createTeacher("事件张老师");
         long courseId = createOpenCourse("CS930", 60, teacherId);
-        MockHttpSession student = createAndLoginStudent("3248929303", "事件丙");
+        MockHttpSession student = createAndLoginStudent("事件丙");
         enroll(student, courseId);
 
         // LE-01 集成修复(监听器 REQUIRES_NEW)后,真实链路会在选课后同步创建待录入成绩;
@@ -275,7 +275,7 @@ class EnrollmentEventTest {
         return enrollmentId;
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         if (csCollegeId == null) {
             csCollegeId = collegeApi.listAll().stream()
                 .filter(c -> "01".equals(c.collegeNo())).findFirst().orElseThrow().id();
@@ -326,22 +326,26 @@ class EnrollmentEventTest {
         return id;
     }
 
-    private MockHttpSession createAndLoginStudent(String studentNo, String name) throws Exception {
-        createdStudentNos.add(studentNo);
+    private MockHttpSession createAndLoginStudent(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/students")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"studentNo\":\"" + studentNo + "\",\"name\":\"" + name
+                        .content("{\"studentNo\":\"\",\"name\":\"" + name
                                 + "\",\"gender\":\"男\",\"className\":\"网工2401\",\"major\":\"网络工程\""
-                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\"}")
+                                + ",\"gradeYear\":2024,\"phone\":\"\",\"email\":\"\",\"enrollDate\":\"2024-09-01\""
+                                + ",\"collegeNo\":\"01\",\"majorNo\":\"0103\"}")
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
-        createdStudentIds.add(Long.parseLong(com.jayway.jsonpath.JsonPath.read(
-                result.getResponse().getContentAsString(), "$.data.id")));
-        createdUsernames.add(studentNo);
-        return login(studentNo, studentNo.substring(studentNo.length() - 6));
+        long id = Long.parseLong(com.jayway.jsonpath.JsonPath.read(
+                result.getResponse().getContentAsString(), "$.data.id"));
+        createdStudentIds.add(id);
+        // 不传学号由后端自动生成(S+学院号+专业号+入学年份+流水),回读生成学号用于登录与清理
+        String generatedNo = studentRepository.findById(id).orElseThrow().getStudentNo();
+        createdStudentNos.add(generatedNo);
+        createdUsernames.add(generatedNo);
+        return login(generatedNo, generatedNo.substring(generatedNo.length() - 6));
     }
 
     private void createAccount(String username, String password, Role role, Integer status) {

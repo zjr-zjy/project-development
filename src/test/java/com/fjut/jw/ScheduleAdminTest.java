@@ -59,9 +59,6 @@ class ScheduleAdminTest {
     private static final String SEMESTER = "2099-2098-1";
     private static final String SEMESTER_NO_CONFIG = "2099-2098-2";
     private static final String SEMESTER_NO_MASTER = "2099-2098-9";
-    /** 教师命名标签(工号不传由后端自动生成,参数仅作教师姓名确定性标记) */
-    private static final String FIXED_TEACHER_A = "T01106";
-    private static final String FIXED_TEACHER_B = "T01107";
 
     @Autowired
     private MockMvc mockMvc;
@@ -142,8 +139,8 @@ class ScheduleAdminTest {
                         .with(csrf().asHeader()))
                 .andExpect(jsonPath("$.code").value(0));
 
-        teacherAId = createTeacher(FIXED_TEACHER_A, "排课王老师");
-        long teacherBId = createTeacher(FIXED_TEACHER_B, "排课李老师");
+        teacherAId = createTeacher("排课王老师");
+        long teacherBId = createTeacher("排课李老师");
         courseAId = createCourse("CS301", "排课课程A", teacherAId, SEMESTER);
         courseA2Id = createCourse("CS303", "排课课程A2", teacherAId, SEMESTER);
         courseBId = createCourse("CS302", "排课课程B", teacherBId, SEMESTER);
@@ -446,7 +443,7 @@ class ScheduleAdminTest {
                 + ",\"weeks\":\"" + weeks + "\",\"venueId\":\"" + venueId + "\"}";
     }
 
-    private long createTeacher(String teacherNo, String name) throws Exception {
+    private long createTeacher(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/teachers")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
