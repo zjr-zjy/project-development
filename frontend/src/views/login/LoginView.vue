@@ -119,7 +119,7 @@ async function onFinish() {
   height: 52px;
   margin: 0 auto 12px;
   border-radius: 14px;
-  background: #2f54eb;
+  background: #40a9ff; /* 天蓝色(2026-12-15 走查反馈,由深宝蓝改为天蓝) */
   color: #fff;
   font-size: 17px;
   font-weight: 700;
